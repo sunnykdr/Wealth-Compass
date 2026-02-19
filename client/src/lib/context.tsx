@@ -1,5 +1,5 @@
 import React, { createContext, useContext, useState, useEffect } from "react";
-import { format } from "date-fns";
+import { format, addMonths, startOfMonth } from "date-fns";
 
 // Types
 export type Account = {
@@ -29,8 +29,7 @@ export type Debt = {
   transactions: {
     id: string;
     date: string;
-    amount: number; // Positive = You owe them, Negative = They owe you (or vice versa, let's standardize: + You Owe, - They Owe)
-    // Actually simpler: "amount" and "type" (borrowed_from / lent_to)
+    amount: number;
     type: "borrowed" | "lent";
     note: string;
     isSettled: boolean;
@@ -45,21 +44,32 @@ export type BudgetCategory = {
   icon?: string;
 };
 
+export type MonthlyPlan = {
+  month: string; // ISO string for start of month
+  salary: number;
+  budgetOverrides: Record<string, number>; // categoryId -> limit
+  oneTimeExpenses: { id: string; name: string; amount: number }[];
+};
+
 export type AppContextType = {
   accounts: Account[];
   transactions: Transaction[];
   debts: Debt[];
   budgetCategories: BudgetCategory[];
+  monthlyPlans: MonthlyPlan[];
   currentUser: string;
   exchangeRates: { [key: string]: number };
   
   addAccount: (account: Account) => void;
+  updateAccount: (id: string, updates: Partial<Account>) => void;
+  removeAccount: (id: string, reassignToId: string) => void;
   updateAccountBalance: (id: string, newBalance: number) => void;
   addTransaction: (transaction: Omit<Transaction, "id">) => void;
   addDebtTransaction: (personId: string, amount: number, type: "borrowed" | "lent", note: string) => void;
   addPerson: (name: string) => void;
   updateBudgetLimit: (id: string, limit: number) => void;
   setExchangeRate: (currency: string, rate: number) => void;
+  updateMonthlyPlan: (month: string, updates: Partial<MonthlyPlan>) => void;
   
   // Computed
   totalNetWorthAED: number;
@@ -73,8 +83,8 @@ const INITIAL_ACCOUNTS: Account[] = [
   { id: "2", name: "ADCB Salary", type: "Bank", currency: "AED", balance: 2500 },
   { id: "3", name: "DIB Wife", type: "Bank", currency: "AED", balance: 8900 },
   { id: "4", name: "Wallet (Cash)", type: "Wallet", currency: "AED", balance: 450 },
-  { id: "5", name: "Gold Savings", type: "Asset", currency: "GOLD_GRAMS", balance: 45, manualRate: 285 }, // Rate per gram
-  { id: "6", name: "HDFC India", type: "Bank", currency: "INR", balance: 150000, manualRate: 0.044 }, // Rate 1 INR = 0.044 AED
+  { id: "5", name: "Gold Savings", type: "Asset", currency: "GOLD_GRAMS", balance: 45, manualRate: 285 },
+  { id: "6", name: "HDFC India", type: "Bank", currency: "INR", balance: 150000, manualRate: 0.044 },
 ];
 
 const INITIAL_BUDGETS: BudgetCategory[] = [
@@ -109,17 +119,30 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const [transactions, setTransactions] = useState<Transaction[]>([]);
   const [debts, setDebts] = useState<Debt[]>(INITIAL_DEBTS);
   const [budgetCategories, setBudgetCategories] = useState<BudgetCategory[]>(INITIAL_BUDGETS);
+  const [monthlyPlans, setMonthlyPlans] = useState<MonthlyPlan[]>(() => {
+    const plans: MonthlyPlan[] = [];
+    let d = startOfMonth(new Date());
+    for (let i = 0; i < 12; i++) {
+      plans.push({
+        month: d.toISOString(),
+        salary: 25000,
+        budgetOverrides: {},
+        oneTimeExpenses: []
+      });
+      d = addMonths(d, 1);
+    }
+    return plans;
+  });
   const [exchangeRates, setExchangeRatesState] = useState({
     "INR": 0.044,
     "GOLD_GRAMS": 285,
     "USD": 3.67
   });
   
-  const currentUser = "Husband"; // Mocked
+  const currentUser = "Husband";
 
   const setExchangeRate = (currency: string, rate: number) => {
     setExchangeRatesState(prev => ({ ...prev, [currency]: rate }));
-    // Also update accounts with manual rates if they match
     setAccounts(prev => prev.map(acc => 
       acc.currency === currency ? { ...acc, manualRate: rate } : acc
     ));
@@ -137,6 +160,15 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     setAccounts([...accounts, account]);
   };
 
+  const updateAccount = (id: string, updates: Partial<Account>) => {
+    setAccounts(accounts.map(acc => acc.id === id ? { ...acc, ...updates } : acc));
+  };
+
+  const removeAccount = (id: string, reassignToId: string) => {
+    setTransactions(transactions.map(tx => tx.accountId === id ? { ...tx, accountId: reassignToId } : tx));
+    setAccounts(accounts.filter(acc => acc.id !== id));
+  };
+
   const updateAccountBalance = (id: string, newBalance: number) => {
     setAccounts(accounts.map(acc => acc.id === id ? { ...acc, balance: newBalance } : acc));
   };
@@ -148,12 +180,9 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     };
     setTransactions([newTx, ...transactions]);
 
-    // Update balances automatically
     if (transaction.type === "expense") {
       const acc = accounts.find(a => a.id === transaction.accountId);
       if (acc) updateAccountBalance(acc.id, acc.balance - transaction.amount);
-      
-      // Update budget spent if matches category
       const budget = budgetCategories.find(b => b.name === transaction.category);
       if (budget) {
         setBudgetCategories(prev => prev.map(b => 
@@ -166,11 +195,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     } else if (transaction.type === "transfer" && transaction.toAccountId) {
       const fromAcc = accounts.find(a => a.id === transaction.accountId);
       const toAcc = accounts.find(a => a.id === transaction.toAccountId);
-      
       if (fromAcc && toAcc) {
-        // Simple transfer for now, assuming same currency or user handles conversion in amount
-        // ideally we'd ask "how much arrived" if currencies differ. 
-        // For MVP, we deduct amount from source and add amount to dest.
         updateAccountBalance(fromAcc.id, fromAcc.balance - transaction.amount);
         updateAccountBalance(toAcc.id, toAcc.balance + transaction.amount);
       }
@@ -204,23 +229,31 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     setBudgetCategories(budgetCategories.map(b => b.id === id ? { ...b, limit } : b));
   };
 
+  const updateMonthlyPlan = (month: string, updates: Partial<MonthlyPlan>) => {
+    setMonthlyPlans(monthlyPlans.map(p => p.month === month ? { ...p, ...updates } : p));
+  };
+
   return (
     <AppContext.Provider value={{
       accounts,
       transactions,
       debts,
       budgetCategories,
+      monthlyPlans,
       currentUser,
       exchangeRates,
       totalNetWorthAED,
       getAccountBalanceInAED,
       addAccount,
+      updateAccount,
+      removeAccount,
       updateAccountBalance,
       addTransaction,
       addDebtTransaction,
       addPerson,
       updateBudgetLimit,
-      setExchangeRate
+      setExchangeRate,
+      updateMonthlyPlan
     }}>
       {children}
     </AppContext.Provider>

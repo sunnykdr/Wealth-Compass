@@ -6,14 +6,13 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger, DialogFooter } from "@/components/ui/dialog";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { Wallet, Plus, RefreshCw, ArrowRightLeft, TrendingUp } from "lucide-react";
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { Wallet, Plus, RefreshCw, TrendingUp, Edit2, Trash2, AlertCircle } from "lucide-react";
+import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle, AlertDialogTrigger } from "@/components/ui/alert-dialog";
 
 export default function Accounts() {
-  const { accounts, addAccount, updateAccountBalance, setExchangeRate, exchangeRates, getAccountBalanceInAED, totalNetWorthAED } = useFinance();
+  const { accounts, addAccount, updateAccountBalance, setExchangeRate, exchangeRates, getAccountBalanceInAED, totalNetWorthAED, updateAccount, removeAccount } = useFinance();
   const [isAddOpen, setIsAddOpen] = useState(false);
   
-  // New Account State
   const [newAccount, setNewAccount] = useState<Partial<Account>>({
     name: "",
     type: "Bank",
@@ -165,7 +164,6 @@ export default function Accounts() {
       </div>
 
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-        {/* Net Worth Summary */}
         <Card className="lg:col-span-3 bg-gradient-to-r from-primary/90 to-primary text-primary-foreground border-none shadow-lg">
           <CardContent className="p-8 flex flex-col md:flex-row justify-between items-center gap-6">
             <div>
@@ -186,22 +184,29 @@ export default function Accounts() {
           </CardContent>
         </Card>
 
-        {/* Accounts List */}
         {accounts.map((account) => (
-          <AccountCard key={account.id} account={account} updateBalance={updateAccountBalance} getBalanceAED={getAccountBalanceInAED} />
+          <AccountCard key={account.id} account={account} updateBalance={updateAccountBalance} getBalanceAED={getAccountBalanceInAED} updateAccount={updateAccount} removeAccount={removeAccount} allAccounts={accounts} />
         ))}
       </div>
     </div>
   );
 }
 
-function AccountCard({ account, updateBalance, getBalanceAED }: { account: Account, updateBalance: any, getBalanceAED: any }) {
-  const [isEditing, setIsEditing] = useState(false);
+function AccountCard({ account, updateBalance, getBalanceAED, updateAccount, removeAccount, allAccounts }: { account: Account, updateBalance: any, getBalanceAED: any, updateAccount: any, removeAccount: any, allAccounts: Account[] }) {
+  const [isEditingBalance, setIsEditingBalance] = useState(false);
   const [tempBalance, setTempBalance] = useState(account.balance.toString());
+  const [isEditOpen, setIsEditOpen] = useState(false);
+  const [editName, setEditName] = useState(account.name);
+  const [reassignTo, setReassignTo] = useState("");
 
-  const handleSave = () => {
+  const handleSaveBalance = () => {
     updateBalance(account.id, parseFloat(tempBalance));
-    setIsEditing(false);
+    setIsEditingBalance(false);
+  };
+
+  const handleUpdateInfo = () => {
+    updateAccount(account.id, { name: editName });
+    setIsEditOpen(false);
   };
 
   return (
@@ -210,16 +215,70 @@ function AccountCard({ account, updateBalance, getBalanceAED }: { account: Accou
         <div className="space-y-1">
           <CardTitle className="text-base font-semibold flex items-center gap-2">
             {account.name}
+            <Dialog open={isEditOpen} onOpenChange={setIsEditOpen}>
+              <DialogTrigger asChild>
+                <Button variant="ghost" size="icon" className="h-6 w-6 opacity-0 group-hover:opacity-100 transition-opacity">
+                  <Edit2 className="h-3 w-3" />
+                </Button>
+              </DialogTrigger>
+              <DialogContent>
+                <DialogHeader>
+                  <DialogTitle>Edit Account</DialogTitle>
+                </DialogHeader>
+                <div className="space-y-4 py-4">
+                  <div className="space-y-2">
+                    <Label>Account Name</Label>
+                    <Input value={editName} onChange={(e) => setEditName(e.target.value)} />
+                  </div>
+                </div>
+                <DialogFooter>
+                  <Button onClick={handleUpdateInfo}>Save Changes</Button>
+                </DialogFooter>
+              </DialogContent>
+            </Dialog>
           </CardTitle>
           <CardDescription>{account.type} • {account.currency}</CardDescription>
         </div>
-        <div className={`p-2 rounded-full ${account.type === 'Bank' ? 'bg-blue-50 text-blue-600' : 'bg-amber-50 text-amber-600'}`}>
-          <Wallet className="w-5 h-5" />
+        <div className="flex gap-1 items-center">
+          <AlertDialog>
+            <AlertDialogTrigger asChild>
+              <Button variant="ghost" size="icon" className="h-8 w-8 text-destructive opacity-0 group-hover:opacity-100 transition-opacity">
+                <Trash2 className="h-4 w-4" />
+              </Button>
+            </AlertDialogTrigger>
+            <AlertDialogContent>
+              <AlertDialogHeader>
+                <AlertDialogTitle>Are you sure?</AlertDialogTitle>
+                <AlertDialogDescription>
+                  This will permanently delete the account. Please select an account to reassign all linked transactions to:
+                </AlertDialogDescription>
+              </AlertDialogHeader>
+              <div className="py-4">
+                <Select value={reassignTo} onValueChange={setReassignTo}>
+                  <SelectTrigger>
+                    <SelectValue placeholder="Select replacement account" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {allAccounts.filter(a => a.id !== account.id).map(a => (
+                      <SelectItem key={a.id} value={a.id}>{a.name}</SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+              <AlertDialogFooter>
+                <AlertDialogCancel>Cancel</AlertDialogCancel>
+                <AlertDialogAction onClick={() => reassignTo && removeAccount(account.id, reassignTo)} className="bg-destructive hover:bg-destructive/90">Delete</AlertDialogAction>
+              </AlertDialogFooter>
+            </AlertDialogContent>
+          </AlertDialog>
+          <div className={`p-2 rounded-full ${account.type === 'Bank' ? 'bg-blue-50 text-blue-600' : 'bg-amber-50 text-amber-600'}`}>
+            <Wallet className="w-5 h-5" />
+          </div>
         </div>
       </CardHeader>
       <CardContent>
         <div className="mt-2">
-          {isEditing ? (
+          {isEditingBalance ? (
             <div className="flex gap-2">
               <Input 
                 type="number" 
@@ -228,12 +287,12 @@ function AccountCard({ account, updateBalance, getBalanceAED }: { account: Accou
                 className="h-9 text-lg font-bold"
                 autoFocus
               />
-              <Button size="sm" onClick={handleSave}>Save</Button>
+              <Button size="sm" onClick={handleSaveBalance}>Save</Button>
             </div>
           ) : (
             <div className="flex justify-between items-end">
               <div>
-                <div className="text-2xl font-bold font-display tracking-tight cursor-pointer hover:underline decoration-dashed decoration-muted-foreground/50" onClick={() => setIsEditing(true)}>
+                <div className="text-2xl font-bold font-display tracking-tight cursor-pointer hover:underline decoration-dashed decoration-muted-foreground/50" onClick={() => setIsEditingBalance(true)}>
                   {account.currency === 'AED' ? 'AED' : account.currency === 'INR' ? '₹' : account.currency === 'GOLD_GRAMS' ? '' : '$'} {account.balance.toLocaleString()} 
                   {account.currency === 'GOLD_GRAMS' && <span className="text-sm font-normal text-muted-foreground ml-1">grams</span>}
                 </div>
@@ -243,7 +302,7 @@ function AccountCard({ account, updateBalance, getBalanceAED }: { account: Accou
                   </p>
                 )}
               </div>
-              <Button variant="ghost" size="icon" className="h-8 w-8 opacity-0 group-hover:opacity-100 transition-opacity" onClick={() => setIsEditing(true)}>
+              <Button variant="ghost" size="icon" className="h-8 w-8 opacity-0 group-hover:opacity-100 transition-opacity" onClick={() => setIsEditingBalance(true)}>
                 <RefreshCw className="h-4 w-4 text-muted-foreground" />
               </Button>
             </div>
