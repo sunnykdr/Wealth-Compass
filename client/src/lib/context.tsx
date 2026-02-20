@@ -23,17 +23,20 @@ export type Transaction = {
   createdBy: string;
 };
 
+export type DebtTransaction = {
+  id: string;
+  date: string;
+  amount: number;
+  type: "borrowed" | "lent" | "i_paid" | "they_paid";
+  note: string;
+  updatedAt: string;
+  updatedBy: string;
+};
+
 export type Debt = {
   id: string;
   personName: string;
-  transactions: {
-    id: string;
-    date: string;
-    amount: number;
-    type: "borrowed" | "lent";
-    note: string;
-    isSettled: boolean;
-  }[];
+  transactions: DebtTransaction[];
 };
 
 export type BudgetCategory = {
@@ -65,8 +68,15 @@ export type AppContextType = {
   removeAccount: (id: string, reassignToId: string) => void;
   updateAccountBalance: (id: string, newBalance: number) => void;
   addTransaction: (transaction: Omit<Transaction, "id">) => void;
-  addDebtTransaction: (personId: string, amount: number, type: "borrowed" | "lent", note: string) => void;
+  
+  // Debt Ledger
   addPerson: (name: string) => void;
+  updatePerson: (id: string, name: string) => void;
+  removePerson: (id: string) => void;
+  addDebtTransaction: (personId: string, tx: Omit<DebtTransaction, "id" | "updatedAt" | "updatedBy">) => void;
+  updateDebtTransaction: (personId: string, txId: string, updates: Partial<DebtTransaction>) => void;
+  removeDebtTransaction: (personId: string, txId: string) => void;
+  
   updateBudgetLimit: (id: string, limit: number) => void;
   addBudgetCategory: (name: string, limit: number) => void;
   removeBudgetCategory: (id: string) => void;
@@ -99,27 +109,18 @@ const INITIAL_BUDGETS: BudgetCategory[] = [
   { id: "7", name: "Savings Goal", limit: 2000, spent: 0 },
 ];
 
-const INITIAL_DEBTS: Debt[] = [
-  { 
-    id: "1", 
-    personName: "Ahmed (Colleague)", 
-    transactions: [
-      { id: "t1", date: "2024-02-10", amount: 500, type: "lent", note: "Lunch money covered", isSettled: false }
-    ] 
-  },
-  { 
-    id: "2", 
-    personName: "Cousin Raj", 
-    transactions: [
-      { id: "t2", date: "2024-01-15", amount: 2000, type: "borrowed", note: "Urgent transfer", isSettled: false }
-    ] 
-  }
-];
-
 export function AppProvider({ children }: { children: React.ReactNode }) {
   const [accounts, setAccounts] = useState<Account[]>(INITIAL_ACCOUNTS);
   const [transactions, setTransactions] = useState<Transaction[]>([]);
-  const [debts, setDebts] = useState<Debt[]>(INITIAL_DEBTS);
+  const [debts, setDebts] = useState<Debt[]>([
+    {
+      id: "1",
+      personName: "Ahmed (Colleague)",
+      transactions: [
+        { id: "dt1", date: "2024-02-10", amount: 500, type: "lent", note: "Lunch money covered", updatedAt: new Date().toISOString(), updatedBy: "Husband" }
+      ]
+    }
+  ]);
   const [budgetCategories, setBudgetCategories] = useState<BudgetCategory[]>(INITIAL_BUDGETS);
   const [monthlyPlans, setMonthlyPlans] = useState<MonthlyPlan[]>(() => {
     const plans: MonthlyPlan[] = [];
@@ -204,23 +205,54 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     }
   };
 
+  // Debt Management
   const addPerson = (name: string) => {
     setDebts([...debts, { id: Math.random().toString(36).substr(2, 9), personName: name, transactions: [] }]);
   };
 
-  const addDebtTransaction = (personId: string, amount: number, type: "borrowed" | "lent", note: string) => {
+  const updatePerson = (id: string, name: string) => {
+    setDebts(debts.map(d => d.id === id ? { ...d, personName: name } : d));
+  };
+
+  const removePerson = (id: string) => {
+    setDebts(debts.filter(d => d.id !== id));
+  };
+
+  const addDebtTransaction = (personId: string, tx: Omit<DebtTransaction, "id" | "updatedAt" | "updatedBy">) => {
     setDebts(debts.map(d => {
       if (d.id === personId) {
         return {
           ...d,
           transactions: [...d.transactions, {
+            ...tx,
             id: Math.random().toString(36).substr(2, 9),
-            date: format(new Date(), "yyyy-MM-dd"),
-            amount,
-            type,
-            note,
-            isSettled: false
+            updatedAt: new Date().toISOString(),
+            updatedBy: currentUser
           }]
+        };
+      }
+      return d;
+    }));
+  };
+
+  const updateDebtTransaction = (personId: string, txId: string, updates: Partial<DebtTransaction>) => {
+    setDebts(debts.map(d => {
+      if (d.id === personId) {
+        return {
+          ...d,
+          transactions: d.transactions.map(t => t.id === txId ? { ...t, ...updates, updatedAt: new Date().toISOString(), updatedBy: currentUser } : t)
+        };
+      }
+      return d;
+    }));
+  };
+
+  const removeDebtTransaction = (personId: string, txId: string) => {
+    setDebts(debts.map(d => {
+      if (d.id === personId) {
+        return {
+          ...d,
+          transactions: d.transactions.filter(t => t.id !== txId)
         };
       }
       return d;
@@ -259,8 +291,12 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       removeAccount,
       updateAccountBalance,
       addTransaction,
-      addDebtTransaction,
       addPerson,
+      updatePerson,
+      removePerson,
+      addDebtTransaction,
+      updateDebtTransaction,
+      removeDebtTransaction,
       updateBudgetLimit,
       addBudgetCategory,
       removeBudgetCategory,
