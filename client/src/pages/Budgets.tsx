@@ -7,13 +7,15 @@ import { Label } from "@/components/ui/label";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger, DialogFooter } from "@/components/ui/dialog";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Progress } from "@/components/ui/progress";
-import { Plus, Receipt, AlertTriangle, Calendar } from "lucide-react";
+import { Plus, Receipt, AlertTriangle, Settings2, Trash2, Edit2 } from "lucide-react";
 import { format } from "date-fns";
 
 export default function Budgets() {
-  const { budgetCategories, transactions, addTransaction, accounts, updateBudgetLimit } = useFinance();
+  const { budgetCategories, transactions, addTransaction, accounts, updateBudgetLimit, addBudgetCategory, removeBudgetCategory } = useFinance();
   
   const [isExpenseOpen, setIsExpenseOpen] = useState(false);
+  const [isManageOpen, setIsManageOpen] = useState(false);
+  const [newCategory, setNewCategory] = useState({ name: "", limit: "" });
   const [expense, setExpense] = useState({
     amount: "",
     category: "",
@@ -31,7 +33,7 @@ export default function Budgets() {
         category: expense.category,
         accountId: expense.accountId,
         note: expense.note,
-        createdBy: "Husband" // Mock
+        createdBy: "Husband"
       });
       setIsExpenseOpen(false);
       setExpense({
@@ -41,6 +43,13 @@ export default function Budgets() {
         note: "",
         date: format(new Date(), "yyyy-MM-dd")
       });
+    }
+  };
+
+  const handleAddCategory = () => {
+    if (newCategory.name && newCategory.limit) {
+      addBudgetCategory(newCategory.name, parseFloat(newCategory.limit));
+      setNewCategory({ name: "", limit: "" });
     }
   };
 
@@ -55,83 +64,142 @@ export default function Budgets() {
           <h1 className="text-3xl font-display font-bold text-foreground">Budgets & Expenses</h1>
           <p className="text-muted-foreground">Track monthly spending and stay within limits.</p>
         </div>
-        <Dialog open={isExpenseOpen} onOpenChange={setIsExpenseOpen}>
-          <DialogTrigger asChild>
-            <Button size="lg" className="shadow-lg shadow-primary/20">
-              <Plus className="mr-2 h-5 w-5" /> Add Expense
-            </Button>
-          </DialogTrigger>
-          <DialogContent>
-            <DialogHeader>
-              <DialogTitle>Log New Expense</DialogTitle>
-            </DialogHeader>
-            <div className="space-y-4 py-4">
-              <div className="grid grid-cols-2 gap-4">
-                <div className="space-y-2">
-                  <Label>Date</Label>
-                  <Input type="date" value={expense.date} onChange={(e) => setExpense({...expense, date: e.target.value})} />
+        <div className="flex gap-2">
+          <Dialog open={isManageOpen} onOpenChange={setIsManageOpen}>
+            <DialogTrigger asChild>
+              <Button variant="outline">
+                <Settings2 className="mr-2 h-4 w-4" /> Manage Categories
+              </Button>
+            </DialogTrigger>
+            <DialogContent className="max-w-md">
+              <DialogHeader>
+                <DialogTitle>Manage Budget Categories</DialogTitle>
+                <DialogDescription>Add, remove or update your monthly budget limits.</DialogDescription>
+              </DialogHeader>
+              <div className="space-y-4 py-4">
+                <div className="flex gap-2">
+                  <div className="flex-1 space-y-1">
+                    <Label className="text-xs">New Category Name</Label>
+                    <Input placeholder="Category Name" value={newCategory.name} onChange={(e) => setNewCategory({...newCategory, name: e.target.value})} />
+                  </div>
+                  <div className="w-24 space-y-1">
+                    <Label className="text-xs">Limit</Label>
+                    <Input type="number" placeholder="AED" value={newCategory.limit} onChange={(e) => setNewCategory({...newCategory, limit: e.target.value})} />
+                  </div>
+                  <Button className="mt-6" size="icon" onClick={handleAddCategory} disabled={!newCategory.name || !newCategory.limit}>
+                    <Plus className="h-4 w-4" />
+                  </Button>
                 </div>
-                <div className="space-y-2">
-                  <Label>Amount (AED)</Label>
-                  <Input 
-                    type="number" 
-                    placeholder="0.00" 
-                    value={expense.amount} 
-                    onChange={(e) => setExpense({...expense, amount: e.target.value})}
-                    autoFocus 
-                  />
+                <div className="space-y-3 max-h-64 overflow-y-auto pr-2 mt-4">
+                  {budgetCategories.map(cat => (
+                    <div key={cat.id} className="flex items-center gap-3 p-2 rounded-lg border bg-muted/30">
+                      <div className="flex-1">
+                        <div className="text-sm font-medium">{cat.name}</div>
+                        <div className="text-xs text-muted-foreground">Limit: AED {cat.limit}</div>
+                      </div>
+                      <div className="flex items-center gap-2">
+                         <Dialog>
+                          <DialogTrigger asChild>
+                            <Button variant="ghost" size="icon" className="h-8 w-8"><Edit2 className="h-4 w-4" /></Button>
+                          </DialogTrigger>
+                          <DialogContent>
+                             <DialogHeader><DialogTitle>Edit Limit for {cat.name}</DialogTitle></DialogHeader>
+                             <div className="py-4">
+                               <Label>New Monthly Limit (AED)</Label>
+                               <Input type="number" defaultValue={cat.limit} onBlur={(e) => updateBudgetLimit(cat.id, parseFloat(e.target.value))} />
+                             </div>
+                          </DialogContent>
+                        </Dialog>
+                        <Button variant="ghost" size="icon" className="h-8 w-8 text-destructive" onClick={() => removeBudgetCategory(cat.id)}><Trash2 className="h-4 w-4" /></Button>
+                      </div>
+                    </div>
+                  ))}
                 </div>
               </div>
-              
-              <div className="space-y-2">
-                <Label>Category</Label>
-                <Select value={expense.category} onValueChange={(v) => setExpense({...expense, category: v})}>
-                  <SelectTrigger>
-                    <SelectValue placeholder="Select category" />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {budgetCategories.map(b => (
-                      <SelectItem key={b.id} value={b.name}>{b.name}</SelectItem>
-                    ))}
-                    <SelectItem value="Other">Other</SelectItem>
-                  </SelectContent>
-                </Select>
-              </div>
+            </DialogContent>
+          </Dialog>
 
-              <div className="space-y-2">
-                <Label>Paid From</Label>
-                 <Select value={expense.accountId} onValueChange={(v) => setExpense({...expense, accountId: v})}>
-                  <SelectTrigger>
-                    <SelectValue placeholder="Select account" />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {accounts.filter(a => a.currency === 'AED' || a.type === 'Wallet').map(a => (
-                      <SelectItem key={a.id} value={a.id}>{a.name} ({a.currency} {a.balance})</SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-              </div>
+          <Dialog open={isExpenseOpen} onOpenChange={setIsExpenseOpen}>
+            <DialogTrigger asChild>
+              <Button className="shadow-lg shadow-primary/20">
+                <Plus className="mr-2 h-5 w-5" /> Add Expense
+              </Button>
+            </DialogTrigger>
+            <DialogContent>
+              <DialogHeader>
+                <DialogTitle>Log New Expense</DialogTitle>
+              </DialogHeader>
+              <div className="space-y-4 py-4">
+                <div className="grid grid-cols-2 gap-4">
+                  <div className="space-y-2">
+                    <Label>Date</Label>
+                    <Input type="date" value={expense.date} onChange={(e) => setExpense({...expense, date: e.target.value})} />
+                  </div>
+                  <div className="space-y-2">
+                    <Label>Amount (AED)</Label>
+                    <Input 
+                      type="number" 
+                      placeholder="0.00" 
+                      value={expense.amount} 
+                      onChange={(e) => setExpense({...expense, amount: e.target.value})}
+                      autoFocus 
+                    />
+                  </div>
+                </div>
+                
+                <div className="space-y-2">
+                  <Label>Category</Label>
+                  <Select value={expense.category} onValueChange={(v) => setExpense({...expense, category: v})}>
+                    <SelectTrigger>
+                      <SelectValue placeholder="Select category" />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {budgetCategories.map(b => (
+                        <SelectItem key={b.id} value={b.name}>{b.name}</SelectItem>
+                      ))}
+                      <SelectItem value="Other">Other</SelectItem>
+                    </SelectContent>
+                  </Select>
+                </div>
 
-              <div className="space-y-2">
-                <Label>Note (Optional)</Label>
-                <Input placeholder="What was this for?" value={expense.note} onChange={(e) => setExpense({...expense, note: e.target.value})} />
+                <div className="space-y-2">
+                  <Label>Paid From</Label>
+                   <Select value={expense.accountId} onValueChange={(v) => setExpense({...expense, accountId: v})}>
+                    <SelectTrigger>
+                      <SelectValue placeholder="Select account" />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {accounts.filter(a => a.currency === 'AED' || a.type === 'Wallet').map(a => (
+                        <SelectItem key={a.id} value={a.id}>{a.name} ({a.currency} {a.balance})</SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </div>
+
+                <div className="space-y-2">
+                  <Label>Note (Optional)</Label>
+                  <Input placeholder="What was this for?" value={expense.note} onChange={(e) => setExpense({...expense, note: e.target.value})} />
+                </div>
               </div>
-            </div>
-            <DialogFooter>
-              <Button onClick={handleAddExpense}>Save Expense</Button>
-            </DialogFooter>
-          </DialogContent>
-        </Dialog>
+              <DialogFooter>
+                <Button onClick={handleAddExpense}>Save Expense</Button>
+              </DialogFooter>
+            </DialogContent>
+          </Dialog>
+        </div>
       </div>
 
       {/* Summary Cards */}
       <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-        <Card className="bg-card border-l-4 border-l-emerald-500 shadow-sm">
+        <Card className="bg-card border-l-4 border-l-emerald-500 shadow-sm relative group">
           <CardHeader className="pb-2">
-            <CardTitle className="text-sm font-medium text-muted-foreground">Total Budget</CardTitle>
+            <CardTitle className="text-sm font-medium text-muted-foreground flex justify-between">
+              Total Budget
+            </CardTitle>
           </CardHeader>
           <CardContent>
             <div className="text-2xl font-bold">AED {totalBudget.toLocaleString()}</div>
+            <p className="text-[10px] text-muted-foreground mt-1 uppercase tracking-wider">Sum of all categories</p>
           </CardContent>
         </Card>
         <Card className="bg-card border-l-4 border-l-blue-500 shadow-sm">
@@ -166,43 +234,13 @@ export default function Budgets() {
               {budgetCategories.map((category) => (
                 <BudgetRow key={category.id} category={category} updateLimit={updateBudgetLimit} />
               ))}
+              {budgetCategories.length === 0 && (
+                <div className="text-center py-12 text-muted-foreground">No budget categories set up. Click "Manage Categories" to start.</div>
+              )}
             </div>
           </CardContent>
         </Card>
       </div>
-
-      {/* Recent Transactions */}
-      <Card>
-        <CardHeader>
-          <CardTitle>Recent Expenses</CardTitle>
-        </CardHeader>
-        <CardContent>
-          <div className="space-y-4">
-            {transactions.filter(t => t.type === 'expense').slice(0, 5).map(t => (
-              <div key={t.id} className="flex items-center justify-between border-b border-border last:border-0 pb-3 last:pb-0">
-                <div className="flex items-center gap-3">
-                  <div className="w-10 h-10 rounded-full bg-muted flex items-center justify-center text-muted-foreground">
-                    <Receipt className="w-5 h-5" />
-                  </div>
-                  <div>
-                    <div className="font-medium">{t.category}</div>
-                    <div className="text-xs text-muted-foreground">{t.date} • {t.note || 'No note'}</div>
-                  </div>
-                </div>
-                <div className="text-right">
-                  <div className="font-bold text-foreground">- AED {t.amount}</div>
-                  <div className="text-xs text-muted-foreground">
-                    {accounts.find(a => a.id === t.accountId)?.name}
-                  </div>
-                </div>
-              </div>
-            ))}
-            {transactions.filter(t => t.type === 'expense').length === 0 && (
-              <div className="text-center py-8 text-muted-foreground">No expenses logged yet.</div>
-            )}
-          </div>
-        </CardContent>
-      </Card>
     </div>
   );
 }

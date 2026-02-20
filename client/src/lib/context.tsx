@@ -68,6 +68,8 @@ export type AppContextType = {
   addDebtTransaction: (personId: string, amount: number, type: "borrowed" | "lent", note: string) => void;
   addPerson: (name: string) => void;
   updateBudgetLimit: (id: string, limit: number) => void;
+  addBudgetCategory: (name: string, limit: number) => void;
+  removeBudgetCategory: (id: string) => void;
   setExchangeRate: (currency: string, rate: number) => void;
   updateMonthlyPlan: (month: string, updates: Partial<MonthlyPlan>) => void;
   
@@ -229,6 +231,14 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     setBudgetCategories(budgetCategories.map(b => b.id === id ? { ...b, limit } : b));
   };
 
+  const addBudgetCategory = (name: string, limit: number) => {
+    setBudgetCategories([...budgetCategories, { id: Math.random().toString(36).substr(2, 9), name, limit, spent: 0 }]);
+  };
+
+  const removeBudgetCategory = (id: string) => {
+    setBudgetCategories(budgetCategories.filter(b => b.id !== id));
+  };
+
   const updateMonthlyPlan = (month: string, updates: Partial<MonthlyPlan>) => {
     setMonthlyPlans(monthlyPlans.map(p => p.month === month ? { ...p, ...updates } : p));
   };
@@ -252,6 +262,8 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       addDebtTransaction,
       addPerson,
       updateBudgetLimit,
+      addBudgetCategory,
+      removeBudgetCategory,
       setExchangeRate,
       updateMonthlyPlan
     }}>
