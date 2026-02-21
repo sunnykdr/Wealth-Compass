@@ -91,36 +91,28 @@ export type AppContextType = {
 const AppContext = createContext<AppContextType | undefined>(undefined);
 
 const INITIAL_ACCOUNTS: Account[] = [
-  { id: "1", name: "ADCB Savings", type: "Bank", currency: "AED", balance: 15420 },
-  { id: "2", name: "ADCB Salary", type: "Bank", currency: "AED", balance: 2500 },
-  { id: "3", name: "DIB Wife", type: "Bank", currency: "AED", balance: 8900 },
-  { id: "4", name: "Wallet (Cash)", type: "Wallet", currency: "AED", balance: 450 },
-  { id: "5", name: "Gold Savings", type: "Asset", currency: "GOLD_GRAMS", balance: 45, manualRate: 285 },
-  { id: "6", name: "HDFC India", type: "Bank", currency: "INR", balance: 150000, manualRate: 0.044 },
+  { id: "1", name: "ADCB Savings", type: "Bank", currency: "AED", balance: 0 },
+  { id: "2", name: "ADCB Salary", type: "Bank", currency: "AED", balance: 0 },
+  { id: "3", name: "DIB Wife", type: "Bank", currency: "AED", balance: 0 },
+  { id: "4", name: "Wallet (Cash)", type: "Wallet", currency: "AED", balance: 0 },
+  { id: "5", name: "Gold Savings", type: "Asset", currency: "GOLD_GRAMS", balance: 0, manualRate: 285 },
+  { id: "6", name: "HDFC India", type: "Bank", currency: "INR", balance: 0, manualRate: 0.044 },
 ];
 
 const INITIAL_BUDGETS: BudgetCategory[] = [
-  { id: "1", name: "Rent", limit: 3500, spent: 3500 },
-  { id: "2", name: "Groceries/Food", limit: 1500, spent: 850 },
-  { id: "3", name: "Car Expense", limit: 600, spent: 120 },
-  { id: "4", name: "FEWA/Utilities", limit: 500, spent: 480 },
-  { id: "5", name: "Wifi/Phone", limit: 400, spent: 399 },
-  { id: "6", name: "Entertainment", limit: 500, spent: 150 },
-  { id: "7", name: "Savings Goal", limit: 2000, spent: 0 },
+  { id: "1", name: "Rent", limit: 0, spent: 0 },
+  { id: "2", name: "Groceries/Food", limit: 0, spent: 0 },
+  { id: "3", name: "Car Expense", limit: 0, spent: 0 },
+  { id: "4", name: "FEWA/Utilities", limit: 0, spent: 0 },
+  { id: "5", name: "Wifi/Phone", limit: 0, spent: 0 },
+  { id: "6", name: "Entertainment", limit: 0, spent: 0 },
+  { id: "7", name: "Savings Goal", limit: 0, spent: 0 },
 ];
 
 export function AppProvider({ children }: { children: React.ReactNode }) {
   const [accounts, setAccounts] = useState<Account[]>(INITIAL_ACCOUNTS);
   const [transactions, setTransactions] = useState<Transaction[]>([]);
-  const [debts, setDebts] = useState<Debt[]>([
-    {
-      id: "1",
-      personName: "Ahmed (Colleague)",
-      transactions: [
-        { id: "dt1", date: "2024-02-10", amount: 500, type: "lent", note: "Lunch money covered", updatedAt: new Date().toISOString(), updatedBy: "Husband" }
-      ]
-    }
-  ]);
+  const [debts, setDebts] = useState<Debt[]>([]);
   const [budgetCategories, setBudgetCategories] = useState<BudgetCategory[]>(INITIAL_BUDGETS);
   const [monthlyPlans, setMonthlyPlans] = useState<MonthlyPlan[]>(() => {
     const plans: MonthlyPlan[] = [];
@@ -128,7 +120,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     for (let i = 0; i < 12; i++) {
       plans.push({
         month: d.toISOString(),
-        salary: 25000,
+        salary: 0,
         budgetOverrides: {},
         oneTimeExpenses: []
       });
