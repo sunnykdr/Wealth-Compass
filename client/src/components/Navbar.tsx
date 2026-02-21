@@ -21,10 +21,10 @@ export default function Navbar() {
     <div className="flex flex-col h-full">
       <div className="p-6 border-b border-sidebar-border">
         <h1 className="text-2xl font-display font-bold text-sidebar-foreground flex items-center gap-2">
-          <div className="w-8 h-8 rounded-lg bg-primary flex items-center justify-center text-primary-foreground">
-            F
+          <div className="w-8 h-8 rounded-lg bg-emerald-600 flex items-center justify-center text-white shadow-inner">
+            N
           </div>
-          FinTrack
+          Nafaqa
         </h1>
       </div>
       <nav className="flex-1 p-4 space-y-1">
@@ -71,10 +71,10 @@ export default function Navbar() {
       {/* Mobile Header */}
       <div className="md:hidden fixed top-0 left-0 right-0 h-16 bg-background/80 backdrop-blur-md border-b border-border flex items-center justify-between px-4 z-50">
         <div className="flex items-center gap-2">
-           <div className="w-8 h-8 rounded-lg bg-primary flex items-center justify-center text-primary-foreground font-bold">
-            F
+           <div className="w-8 h-8 rounded-lg bg-emerald-600 flex items-center justify-center text-white font-bold shadow-inner">
+            N
           </div>
-          <span className="font-display font-bold text-lg">FinTrack</span>
+          <span className="font-display font-bold text-lg">Nafaqa</span>
         </div>
         <Sheet open={open} onOpenChange={setOpen}>
           <SheetTrigger asChild>

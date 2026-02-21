@@ -9,13 +9,27 @@ export default function Dashboard() {
   const { accounts, totalNetWorthAED, budgetCategories, debts, getAccountBalanceInAED } = useFinance();
 
   // Quick Stats
-  const totalDebtYouOwe = debts.reduce((sum, d) => 
-    sum + d.transactions.filter(t => t.type === "borrowed" && !t.isSettled).reduce((s, t) => s + t.amount, 0), 0
-  );
+  const totalDebtYouOwe = debts.reduce((sum, d) => {
+    const bal = d.transactions.reduce((acc: number, t: any) => {
+      if (t.type === "borrowed") return acc - t.amount;
+      if (t.type === "they_paid") return acc - t.amount;
+      if (t.type === "lent") return acc + t.amount;
+      if (t.type === "i_paid") return acc + t.amount;
+      return acc;
+    }, 0);
+    return bal < 0 ? sum + Math.abs(bal) : sum;
+  }, 0);
   
-  const totalOwedToYou = debts.reduce((sum, d) => 
-    sum + d.transactions.filter(t => t.type === "lent" && !t.isSettled).reduce((s, t) => s + t.amount, 0), 0
-  );
+  const totalOwedToYou = debts.reduce((sum, d) => {
+    const bal = d.transactions.reduce((acc: number, t: any) => {
+      if (t.type === "borrowed") return acc - t.amount;
+      if (t.type === "they_paid") return acc - t.amount;
+      if (t.type === "lent") return acc + t.amount;
+      if (t.type === "i_paid") return acc + t.amount;
+      return acc;
+    }, 0);
+    return bal > 0 ? sum + bal : sum;
+  }, 0);
 
   const totalBudgetLimit = budgetCategories.reduce((sum, b) => sum + b.limit, 0);
   const totalSpent = budgetCategories.reduce((sum, b) => sum + b.spent, 0);
