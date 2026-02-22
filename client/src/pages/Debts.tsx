@@ -14,7 +14,7 @@ import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, 
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 
 export default function Debts() {
-  const { debts, addPerson, updatePerson, removePerson, addDebtTransaction, updateDebtTransaction, removeDebtTransaction } = useFinance();
+  const { debts, addPerson, updatePerson, removePerson, addDebtTransaction, updateDebtTransaction, removeDebtTransaction, accounts } = useFinance();
   const [isAddPersonOpen, setIsAddPersonOpen] = useState(false);
   const [newPersonName, setNewPersonName] = useState("");
 
@@ -116,6 +116,7 @@ export default function Debts() {
               onUpdatePerson={updatePerson}
               onRemovePerson={removePerson}
               calculateBalance={calculateBalances}
+              accounts={accounts}
             />
           ))}
           {debts.length === 0 && (
@@ -129,7 +130,7 @@ export default function Debts() {
   );
 }
 
-function DebtPersonRow({ person, onAddTx, onUpdateTx, onRemoveTx, onUpdatePerson, onRemovePerson, calculateBalance }: any) {
+function DebtPersonRow({ person, onAddTx, onUpdateTx, onRemoveTx, onUpdatePerson, onRemovePerson, calculateBalance, accounts }: any) {
   const [isTxOpen, setIsTxOpen] = useState(false);
   const [isEditPersonOpen, setIsEditPersonOpen] = useState(false);
   const [editName, setEditName] = useState(person.personName);
@@ -142,29 +143,28 @@ function DebtPersonRow({ person, onAddTx, onUpdateTx, onRemoveTx, onUpdatePerson
     amount: "", 
     type: "lent", 
     note: "", 
-    date: format(new Date(), "yyyy-MM-dd") 
+    date: format(new Date(), "yyyy-MM-dd"),
+    accountId: ""
   });
 
   const handleSaveTx = () => {
     if (txDetails.amount) {
+      const txData = {
+        amount: parseFloat(txDetails.amount),
+        type: txDetails.type as any,
+        note: txDetails.note,
+        date: txDetails.date,
+        accountId: txDetails.accountId === "none" ? undefined : txDetails.accountId
+      };
+
       if (editingTx) {
-        onUpdateTx(person.id, editingTx.id, {
-          amount: parseFloat(txDetails.amount),
-          type: txDetails.type as any,
-          note: txDetails.note,
-          date: txDetails.date
-        });
+        onUpdateTx(person.id, editingTx.id, txData);
       } else {
-        onAddTx(person.id, {
-          amount: parseFloat(txDetails.amount),
-          type: txDetails.type as any,
-          note: txDetails.note,
-          date: txDetails.date
-        });
+        onAddTx(person.id, txData);
       }
       setIsTxOpen(false);
       setEditingTx(null);
-      setTxDetails({ amount: "", type: "lent", note: "", date: format(new Date(), "yyyy-MM-dd") });
+      setTxDetails({ amount: "", type: "lent", note: "", date: format(new Date(), "yyyy-MM-dd"), accountId: "" });
     }
   };
 
@@ -174,7 +174,8 @@ function DebtPersonRow({ person, onAddTx, onUpdateTx, onRemoveTx, onUpdatePerson
       amount: tx.amount.toString(),
       type: tx.type,
       note: tx.note,
-      date: tx.date
+      date: tx.date,
+      accountId: tx.accountId || ""
     });
     setIsTxOpen(true);
   };
@@ -269,6 +270,21 @@ function DebtPersonRow({ person, onAddTx, onUpdateTx, onRemoveTx, onUpdatePerson
                       <SelectItem value="they_paid">They Paid Me (They owe less / I owe them more)</SelectItem>
                     </SelectContent>
                   </Select>
+                </div>
+                <div className="space-y-2">
+                  <Label>Linked Account (Optional)</Label>
+                  <Select value={txDetails.accountId} onValueChange={(v) => setTxDetails({...txDetails, accountId: v})}>
+                    <SelectTrigger>
+                      <SelectValue placeholder="Select account to update balance" />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="none">Don't update account</SelectItem>
+                      {(accounts || []).map((a: any) => (
+                        <SelectItem key={a.id} value={a.id}>{a.name} ({a.currency} {a.balance})</SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                  <p className="text-[10px] text-muted-foreground mt-1 italic">Selecting an account will automatically add/reduce its balance.</p>
                 </div>
                 <div className="space-y-2">
                   <Label>Note</Label>

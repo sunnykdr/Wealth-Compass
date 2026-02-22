@@ -17,9 +17,17 @@ export default function Forecast() {
 
   const calculateForecast = () => {
     let currentBalance = totalNetWorthAED;
+    const rentBudget = budgetCategories.find(b => b.name === "Rent")?.limit || 0;
+    
     return monthlyPlans.map((plan) => {
-      const planSalary = plan.salary;
-      const baseExpenses = budgetCategories.reduce((sum, b) => sum + (plan.budgetOverrides[b.id] ?? b.limit), 0);
+      // Use budget salary if forecast salary is 0
+      const salaryLimit = budgetCategories.find(b => b.name === "Salary")?.limit || 0;
+      const planSalary = plan.salary || salaryLimit; 
+      
+      const baseExpenses = budgetCategories.reduce((sum, b) => {
+        if (b.name === "Salary") return sum; // Don't count salary as expense
+        return sum + (plan.budgetOverrides[b.id] ?? b.limit);
+      }, 0);
       const oneTimeExpenses = plan.oneTimeExpenses.reduce((sum, e) => sum + e.amount, 0);
       const totalExpense = baseExpenses + oneTimeExpenses;
       const net = planSalary - totalExpense;

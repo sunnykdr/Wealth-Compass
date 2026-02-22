@@ -7,13 +7,24 @@ import { Label } from "@/components/ui/label";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger, DialogFooter, DialogDescription } from "@/components/ui/dialog";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Progress } from "@/components/ui/progress";
-import { Plus, Receipt, AlertTriangle, Settings2, Trash2, Edit2 } from "lucide-react";
-import { format } from "date-fns";
+import { Plus, Receipt, AlertTriangle, Settings2, Trash2, Edit2, ArrowDownLeft, ArrowUpRight, RefreshCw } from "lucide-react";
+import { format, parseISO } from "date-fns";
 
 export default function Budgets() {
-  const { budgetCategories, transactions, addTransaction, accounts, updateBudgetLimit, addBudgetCategory, removeBudgetCategory } = useFinance();
+  const {
+    budgetCategories,
+    transactions,
+    addTransaction,
+    accounts,
+    updateBudgetLimit,
+    addBudgetCategory,
+    removeBudgetCategory,
+    updateTransaction,
+    removeTransaction
+  } = useFinance();
   
   const [isExpenseOpen, setIsExpenseOpen] = useState(false);
+  const [editingTx, setEditingTx] = useState<any>(null);
   const [isManageOpen, setIsManageOpen] = useState(false);
   const [newCategory, setNewCategory] = useState({ name: "", limit: "" });
   const [expense, setExpense] = useState({
@@ -21,29 +32,56 @@ export default function Budgets() {
     category: "",
     accountId: "",
     note: "",
-    date: format(new Date(), "yyyy-MM-dd")
+    date: format(new Date(), "yyyy-MM-dd"),
+    type: "expense" as "expense" | "income" | "transfer",
+    toAccountId: ""
   });
 
   const handleAddExpense = () => {
-    if (expense.amount && expense.category && expense.accountId) {
-      addTransaction({
+    if (expense.amount && (expense.type === 'transfer' ? (expense.accountId && expense.toAccountId) : (expense.category && expense.accountId))) {
+      const txData = {
         date: expense.date,
         amount: parseFloat(expense.amount),
-        type: "expense",
-        category: expense.category,
+        type: expense.type,
+        category: expense.type === 'transfer' ? 'Transfer' : expense.category,
         accountId: expense.accountId,
+        toAccountId: expense.type === 'transfer' ? expense.toAccountId : undefined,
         note: expense.note,
         createdBy: "Husband"
-      });
+      };
+
+      if (editingTx) {
+        updateTransaction(editingTx.id, txData);
+      } else {
+        addTransaction(txData);
+      }
+
       setIsExpenseOpen(false);
+      setEditingTx(null);
       setExpense({
         amount: "",
         category: "",
         accountId: "",
         note: "",
-        date: format(new Date(), "yyyy-MM-dd")
+        date: format(new Date(), "yyyy-MM-dd"),
+        type: "expense",
+        toAccountId: ""
       });
     }
+  };
+
+  const openEditTx = (tx: any) => {
+    setEditingTx(tx);
+    setExpense({
+      amount: tx.amount.toString(),
+      category: tx.category,
+      accountId: tx.accountId,
+      note: tx.note || "",
+      date: tx.date,
+      type: tx.type,
+      toAccountId: tx.toAccountId || ""
+    });
+    setIsExpenseOpen(true);
   };
 
   const handleAddCategory = () => {
@@ -119,17 +157,31 @@ export default function Budgets() {
             </DialogContent>
           </Dialog>
 
-          <Dialog open={isExpenseOpen} onOpenChange={setIsExpenseOpen}>
+          <Dialog open={isExpenseOpen} onOpenChange={(o) => { if(!o) setEditingTx(null); setIsExpenseOpen(o); }}>
             <DialogTrigger asChild>
               <Button className="shadow-lg shadow-primary/20">
-                <Plus className="mr-2 h-5 w-5" /> Add Expense
+                <Plus className="mr-2 h-5 w-5" /> Add Transaction
               </Button>
             </DialogTrigger>
             <DialogContent>
               <DialogHeader>
-                <DialogTitle>Log New Expense</DialogTitle>
+                <DialogTitle>{editingTx ? 'Edit Transaction' : 'Log New Transaction'}</DialogTitle>
               </DialogHeader>
               <div className="space-y-4 py-4">
+                <div className="space-y-2">
+                  <Label>Transaction Type</Label>
+                  <Select value={expense.type} onValueChange={(v: any) => setExpense({...expense, type: v})}>
+                    <SelectTrigger>
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="expense">Expense</SelectItem>
+                      <SelectItem value="income">Income</SelectItem>
+                      <SelectItem value="transfer">Transfer</SelectItem>
+                    </SelectContent>
+                  </Select>
+                </div>
+
                 <div className="grid grid-cols-2 gap-4">
                   <div className="space-y-2">
                     <Label>Date</Label>
@@ -147,33 +199,53 @@ export default function Budgets() {
                   </div>
                 </div>
                 
-                <div className="space-y-2">
-                  <Label>Category</Label>
-                  <Select value={expense.category} onValueChange={(v) => setExpense({...expense, category: v})}>
-                    <SelectTrigger>
-                      <SelectValue placeholder="Select category" />
-                    </SelectTrigger>
-                    <SelectContent>
-                      {budgetCategories.map(b => (
-                        <SelectItem key={b.id} value={b.name}>{b.name}</SelectItem>
-                      ))}
-                      <SelectItem value="Other">Other</SelectItem>
-                    </SelectContent>
-                  </Select>
-                </div>
+                {expense.type !== 'transfer' && (
+                  <div className="space-y-2">
+                    <Label>Category</Label>
+                    <Select value={expense.category} onValueChange={(v) => setExpense({...expense, category: v})}>
+                      <SelectTrigger>
+                        <SelectValue placeholder="Select category" />
+                      </SelectTrigger>
+                      <SelectContent>
+                        {budgetCategories.map(b => (
+                          <SelectItem key={b.id} value={b.name}>{b.name}</SelectItem>
+                        ))}
+                        <SelectItem value="Other">Other</SelectItem>
+                        <SelectItem value="Ledger">Ledger</SelectItem>
+                      </SelectContent>
+                    </Select>
+                  </div>
+                )}
 
-                <div className="space-y-2">
-                  <Label>Paid From</Label>
-                   <Select value={expense.accountId} onValueChange={(v) => setExpense({...expense, accountId: v})}>
-                    <SelectTrigger>
-                      <SelectValue placeholder="Select account" />
-                    </SelectTrigger>
-                    <SelectContent>
-                      {accounts.filter(a => a.currency === 'AED' || a.type === 'Wallet').map(a => (
-                        <SelectItem key={a.id} value={a.id}>{a.name} ({a.currency} {a.balance})</SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
+                <div className="grid grid-cols-2 gap-4">
+                  <div className="space-y-2">
+                    <Label>{expense.type === 'transfer' ? 'From Account' : 'Account'}</Label>
+                    <Select value={expense.accountId} onValueChange={(v) => setExpense({...expense, accountId: v})}>
+                      <SelectTrigger>
+                        <SelectValue placeholder="Select account" />
+                      </SelectTrigger>
+                      <SelectContent>
+                        {accounts.map(a => (
+                          <SelectItem key={a.id} value={a.id}>{a.name} ({a.currency} {a.balance})</SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                  </div>
+                  {expense.type === 'transfer' && (
+                    <div className="space-y-2">
+                      <Label>To Account</Label>
+                      <Select value={expense.toAccountId} onValueChange={(v) => setExpense({...expense, toAccountId: v})}>
+                        <SelectTrigger>
+                          <SelectValue placeholder="Select account" />
+                        </SelectTrigger>
+                        <SelectContent>
+                          {accounts.map(a => (
+                            <SelectItem key={a.id} value={a.id}>{a.name} ({a.currency} {a.balance})</SelectItem>
+                          ))}
+                        </SelectContent>
+                      </Select>
+                    </div>
+                  )}
                 </div>
 
                 <div className="space-y-2">
@@ -181,8 +253,13 @@ export default function Budgets() {
                   <Input placeholder="What was this for?" value={expense.note} onChange={(e) => setExpense({...expense, note: e.target.value})} />
                 </div>
               </div>
-              <DialogFooter>
-                <Button onClick={handleAddExpense}>Save Expense</Button>
+              <DialogFooter className="flex justify-between items-center sm:justify-between">
+                {editingTx && (
+                  <Button variant="destructive" size="sm" onClick={() => { removeTransaction(editingTx.id); setIsExpenseOpen(false); }}>
+                    <Trash2 className="h-4 w-4 mr-2" /> Delete
+                  </Button>
+                )}
+                <Button onClick={handleAddExpense}>{editingTx ? 'Update' : 'Save'} Transaction</Button>
               </DialogFooter>
             </DialogContent>
           </Dialog>
@@ -224,7 +301,7 @@ export default function Budgets() {
 
       {/* Categories Grid */}
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-        <Card className="lg:col-span-2">
+        <Card className="lg:col-span-1">
           <CardHeader>
             <CardTitle>Budget Categories</CardTitle>
             <CardDescription>Monthly allocation status</CardDescription>
@@ -236,6 +313,44 @@ export default function Budgets() {
               ))}
               {budgetCategories.length === 0 && (
                 <div className="text-center py-12 text-muted-foreground">No budget categories set up. Click "Manage Categories" to start.</div>
+              )}
+            </div>
+          </CardContent>
+        </Card>
+
+        <Card className="lg:col-span-1">
+          <CardHeader>
+            <CardTitle>Recent Activity</CardTitle>
+            <CardDescription>View and manage your entries</CardDescription>
+          </CardHeader>
+          <CardContent>
+            <div className="space-y-4 max-h-[600px] overflow-y-auto pr-2">
+              {transactions.length === 0 ? (
+                <div className="text-center py-12 text-muted-foreground italic">No transactions yet.</div>
+              ) : (
+                transactions.map(tx => (
+                  <div key={tx.id} className="flex items-center justify-between p-3 rounded-lg border bg-card/50 hover:bg-muted/50 transition-colors group">
+                    <div className="flex items-center gap-3">
+                      <div className={`w-10 h-10 rounded-full flex items-center justify-center ${tx.type === 'expense' ? 'bg-red-100 text-red-600' : tx.type === 'income' ? 'bg-emerald-100 text-emerald-600' : 'bg-blue-100 text-blue-600'}`}>
+                        {tx.type === 'expense' ? <ArrowDownLeft className="w-5 h-5" /> : tx.type === 'income' ? <ArrowUpRight className="w-5 h-5" /> : <RefreshCw className="w-5 h-5" />}
+                      </div>
+                      <div>
+                        <div className="font-medium text-sm">{tx.category}</div>
+                        <div className="text-xs text-muted-foreground">{format(parseISO(tx.date), "dd MMM yyyy")} • {tx.note || 'No note'}</div>
+                      </div>
+                    </div>
+                    <div className="flex items-center gap-4">
+                      <div className="text-right">
+                        <div className={`font-bold text-sm ${tx.type === 'expense' ? 'text-red-600' : tx.type === 'income' ? 'text-emerald-600' : 'text-blue-600'}`}>
+                          {tx.type === 'expense' ? '-' : tx.type === 'income' ? '+' : ''} AED {tx.amount.toLocaleString()}
+                        </div>
+                      </div>
+                      <Button variant="ghost" size="icon" className="h-8 w-8 opacity-0 group-hover:opacity-100 transition-opacity" onClick={() => openEditTx(tx)}>
+                        <Edit2 className="h-4 w-4" />
+                      </Button>
+                    </div>
+                  </div>
+                ))
               )}
             </div>
           </CardContent>
