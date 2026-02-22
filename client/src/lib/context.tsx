@@ -31,6 +31,7 @@ export type DebtTransaction = {
   note: string;
   updatedAt: string;
   updatedBy: string;
+  accountId?: string;
 };
 
 export type Debt = {
@@ -44,6 +45,7 @@ export type BudgetCategory = {
   name: string;
   limit: number;
   spent: number;
+  type: "income" | "expense";
   icon?: string;
 };
 
@@ -60,6 +62,7 @@ export type AppContextType = {
   debts: Debt[];
   budgetCategories: BudgetCategory[];
   monthlyPlans: MonthlyPlan[];
+  fixedMonthlyIncome: number;
   currentUser: string;
   exchangeRates: { [key: string]: number };
   
@@ -75,13 +78,14 @@ export type AppContextType = {
   addPerson: (name: string) => void;
   updatePerson: (id: string, name: string) => void;
   removePerson: (id: string) => void;
-  addDebtTransaction: (personId: string, tx: Omit<DebtTransaction, "id" | "updatedAt" | "updatedBy">) => void;
+  addDebtTransaction: (personId: string, tx: Omit<DebtTransaction, "id" | "updatedAt" | "updatedBy"> & { accountId: string }) => void;
   updateDebtTransaction: (personId: string, txId: string, updates: Partial<DebtTransaction>) => void;
   removeDebtTransaction: (personId: string, txId: string) => void;
   
   updateBudgetLimit: (id: string, limit: number) => void;
-  addBudgetCategory: (name: string, limit: number) => void;
+  addBudgetCategory: (name: string, limit: number, type: "income" | "expense") => void;
   removeBudgetCategory: (id: string) => void;
+  setFixedMonthlyIncome: (amount: number) => void;
   setExchangeRate: (currency: string, rate: number) => void;
   updateMonthlyPlan: (month: string, updates: Partial<MonthlyPlan>) => void;
   
@@ -102,13 +106,9 @@ const INITIAL_ACCOUNTS: Account[] = [
 ];
 
 const INITIAL_BUDGETS: BudgetCategory[] = [
-  { id: "1", name: "Rent", limit: 0, spent: 0 },
-  { id: "2", name: "Groceries/Food", limit: 0, spent: 0 },
-  { id: "3", name: "Car Expense", limit: 0, spent: 0 },
-  { id: "4", name: "FEWA/Utilities", limit: 0, spent: 0 },
-  { id: "5", name: "Wifi/Phone", limit: 0, spent: 0 },
-  { id: "6", name: "Entertainment", limit: 0, spent: 0 },
-  { id: "7", name: "Savings Goal", limit: 0, spent: 0 },
+  { id: "1", name: "Rent", limit: 0, spent: 0, type: "expense" },
+  { id: "2", name: "Groceries", limit: 0, spent: 0, type: "expense" },
+  { id: "3", name: "Utilities", limit: 0, spent: 0, type: "expense" },
 ];
 
 export function AppProvider({ children }: { children: React.ReactNode }) {
@@ -116,6 +116,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const [transactions, setTransactions] = useState<Transaction[]>([]);
   const [debts, setDebts] = useState<Debt[]>([]);
   const [budgetCategories, setBudgetCategories] = useState<BudgetCategory[]>(INITIAL_BUDGETS);
+  const [fixedMonthlyIncome, setFixedMonthlyIncome] = useState<number>(0);
   const [monthlyPlans, setMonthlyPlans] = useState<MonthlyPlan[]>(() => {
     const plans: MonthlyPlan[] = [];
     let d = startOfMonth(new Date());
@@ -130,11 +131,6 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     }
     return plans;
   });
-
-  // Effect to update forecast when budget limits change
-  useEffect(() => {
-    // We could auto-sync salary here if we had a dedicated "Fixed Salary" state
-  }, [budgetCategories]);
   const [exchangeRates, setExchangeRatesState] = useState({
     "INR": 0.044,
     "GOLD_GRAMS": 285,
@@ -194,6 +190,12 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     } else if (transaction.type === "income") {
       const acc = accounts.find(a => a.id === transaction.accountId);
       if (acc) updateAccountBalance(acc.id, acc.balance + transaction.amount);
+      const budget = budgetCategories.find(b => b.name === transaction.category);
+      if (budget) {
+        setBudgetCategories(prev => prev.map(b => 
+          b.id === budget.id ? { ...b, spent: b.spent + transaction.amount } : b
+        ));
+      }
     } else if (transaction.type === "transfer" && transaction.toAccountId) {
       const fromAcc = accounts.find(a => a.id === transaction.accountId);
       const toAcc = accounts.find(a => a.id === transaction.toAccountId);
@@ -220,6 +222,12 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     } else if (tx.type === "income") {
       const acc = accounts.find(a => a.id === tx.accountId);
       if (acc) updateAccountBalance(acc.id, acc.balance - tx.amount);
+      const budget = budgetCategories.find(b => b.name === tx.category);
+      if (budget) {
+        setBudgetCategories(prev => prev.map(b => 
+          b.id === budget.id ? { ...b, spent: b.spent - tx.amount } : b
+        ));
+      }
     } else if (tx.type === "transfer" && tx.toAccountId) {
       const fromAcc = accounts.find(a => a.id === tx.accountId);
       const toAcc = accounts.find(a => a.id === tx.toAccountId);
@@ -232,10 +240,8 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   };
 
   const updateTransaction = (id: string, updates: Partial<Transaction>) => {
-    // Simplest way to handle updates is to remove and re-add
     const oldTx = transactions.find(t => t.id === id);
     if (!oldTx) return;
-    
     removeTransaction(id);
     addTransaction({ ...oldTx, ...updates } as any);
   };
@@ -253,7 +259,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     setDebts(debts.filter(d => d.id !== id));
   };
 
-  const addDebtTransaction = (personId: string, tx: Omit<DebtTransaction, "id" | "updatedAt" | "updatedBy"> & { accountId?: string }) => {
+  const addDebtTransaction = (personId: string, tx: Omit<DebtTransaction, "id" | "updatedAt" | "updatedBy"> & { accountId: string }) => {
     setDebts(debts.map(d => {
       if (d.id === personId) {
         const newDebtTx = {
@@ -263,29 +269,25 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
           updatedBy: currentUser
         };
         
-        // Update linked account if provided
-        if (tx.accountId) {
-          const acc = accounts.find(a => a.id === tx.accountId);
-          if (acc) {
-            let amountDiff = 0;
-            if (tx.type === "borrowed") amountDiff = tx.amount; // Borrowed money increases account balance
-            if (tx.type === "lent") amountDiff = -tx.amount;    // Lent money decreases account balance
-            if (tx.type === "i_paid") amountDiff = -tx.amount; // I paid them decreases my account
-            if (tx.type === "they_paid") amountDiff = tx.amount; // They paid me increases my account
-            
-            updateAccountBalance(tx.accountId, acc.balance + amountDiff);
-            
-            // Log as a standard transaction too for tracking
-            addTransaction({
-              date: tx.date,
-              amount: tx.amount,
-              type: amountDiff > 0 ? "income" : "expense",
-              category: "Ledger",
-              accountId: tx.accountId,
-              note: `${tx.type === 'lent' ? 'Lent to' : tx.type === 'borrowed' ? 'Borrowed from' : tx.type === 'i_paid' ? 'Paid to' : 'Payment from'} ${d.personName}: ${tx.note}`,
-              createdBy: currentUser
-            });
-          }
+        const acc = accounts.find(a => a.id === tx.accountId);
+        if (acc) {
+          let amountDiff = 0;
+          if (tx.type === "borrowed") amountDiff = tx.amount; 
+          if (tx.type === "lent") amountDiff = -tx.amount;    
+          if (tx.type === "i_paid") amountDiff = -tx.amount; 
+          if (tx.type === "they_paid") amountDiff = tx.amount; 
+          
+          updateAccountBalance(tx.accountId, acc.balance + amountDiff);
+          
+          addTransaction({
+            date: tx.date,
+            amount: tx.amount,
+            type: amountDiff > 0 ? "income" : "expense",
+            category: "Ledger",
+            accountId: tx.accountId,
+            note: `${tx.type === 'lent' ? 'Lent to' : tx.type === 'borrowed' ? 'Borrowed from' : tx.type === 'i_paid' ? 'Paid to' : 'Payment from'} ${d.personName}: ${tx.note}`,
+            createdBy: currentUser
+          });
         }
 
         return {
@@ -322,25 +324,11 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   };
 
   const updateBudgetLimit = (id: string, limit: number) => {
-    setBudgetCategories(budgetCategories.map(b => {
-      if (b.id === id) {
-        // If updating "Salary" category, sync to forecast
-        if (b.name === "Salary") {
-          setMonthlyPlans(prev => prev.map(p => ({ ...p, salary: limit })));
-        }
-        return { ...b, limit };
-      }
-      return b;
-    }));
+    setBudgetCategories(budgetCategories.map(b => b.id === id ? { ...b, limit } : b));
   };
 
-  const addBudgetCategory = (name: string, limit: number) => {
-    setBudgetCategories([...budgetCategories, { id: Math.random().toString(36).substr(2, 9), name, limit, spent: 0 }]);
-    
-    // If adding "Salary", we can use this to update forecast
-    if (name === "Salary") {
-      setMonthlyPlans(prev => prev.map(p => ({ ...p, salary: p.salary || limit })));
-    }
+  const addBudgetCategory = (name: string, limit: number, type: "income" | "expense") => {
+    setBudgetCategories([...budgetCategories, { id: Math.random().toString(36).substr(2, 9), name, limit, spent: 0, type }]);
   };
 
   const removeBudgetCategory = (id: string) => {
@@ -358,6 +346,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       debts,
       budgetCategories,
       monthlyPlans,
+      fixedMonthlyIncome,
       currentUser,
       exchangeRates,
       totalNetWorthAED,
@@ -367,17 +356,18 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       removeAccount,
       updateAccountBalance,
       addTransaction,
+      updateTransaction,
+      removeTransaction,
       addPerson,
       updatePerson,
       removePerson,
       addDebtTransaction,
       updateDebtTransaction,
       removeDebtTransaction,
-      updateTransaction,
-      removeTransaction,
       updateBudgetLimit,
       addBudgetCategory,
       removeBudgetCategory,
+      setFixedMonthlyIncome,
       setExchangeRate,
       updateMonthlyPlan
     }}>

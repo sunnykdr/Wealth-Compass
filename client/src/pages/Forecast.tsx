@@ -1,7 +1,6 @@
 import { useFinance, MonthlyPlan } from "@/lib/context";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
-import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { AlertTriangle, TrendingUp, TrendingDown, Plus, Trash2, Edit2 } from "lucide-react";
 import { format, parseISO } from "date-fns";
 import { useState } from "react";
@@ -9,25 +8,22 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger, DialogFooter } from "@/components/ui/dialog";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 
 export default function Forecast() {
-  const { totalNetWorthAED, budgetCategories, monthlyPlans, updateMonthlyPlan } = useFinance();
+  const { totalNetWorthAED, budgetCategories, monthlyPlans, updateMonthlyPlan, fixedMonthlyIncome } = useFinance();
   const [selectedPlanMonth, setSelectedPlanMonth] = useState<string | null>(null);
 
   const calculateForecast = () => {
     let currentBalance = totalNetWorthAED;
-    const rentBudget = budgetCategories.find(b => b.name === "Rent")?.limit || 0;
     
     return monthlyPlans.map((plan) => {
-      // Use budget salary if forecast salary is 0
-      const salaryLimit = budgetCategories.find(b => b.name === "Salary")?.limit || 0;
-      const planSalary = plan.salary || salaryLimit; 
+      // Use fixedMonthlyIncome if plan salary is not overridden
+      const planSalary = plan.salary || fixedMonthlyIncome; 
       
-      const baseExpenses = budgetCategories.reduce((sum, b) => {
-        if (b.name === "Salary") return sum; // Don't count salary as expense
+      const baseExpenses = budgetCategories.filter(c => c.type === 'expense').reduce((sum, b) => {
         return sum + (plan.budgetOverrides[b.id] ?? b.limit);
       }, 0);
+      
       const oneTimeExpenses = plan.oneTimeExpenses.reduce((sum, e) => sum + e.amount, 0);
       const totalExpense = baseExpenses + oneTimeExpenses;
       const net = planSalary - totalExpense;
@@ -51,7 +47,7 @@ export default function Forecast() {
       <div className="flex justify-between items-center">
         <div>
           <h1 className="text-3xl font-display font-bold text-foreground">12-Month Forecast</h1>
-          <p className="text-muted-foreground">Detailed planning and projected cashflow.</p>
+          <p className="text-muted-foreground">Planning based on AED {fixedMonthlyIncome.toLocaleString()} default income.</p>
         </div>
       </div>
 
@@ -69,7 +65,7 @@ export default function Forecast() {
         </Card>
         <Card>
            <CardHeader className="pb-2">
-            <CardTitle className="text-sm font-medium">Risk Assessment</CardTitle>
+            <CardTitle className="text-sm font-medium">Status</CardTitle>
           </CardHeader>
           <CardContent>
             <div className={`text-2xl font-bold font-display ${forecastData.some(d => d.status === 'Negative') ? 'text-destructive' : 'text-emerald-600'}`}>
@@ -80,13 +76,13 @@ export default function Forecast() {
         </Card>
         <Card>
            <CardHeader className="pb-2">
-            <CardTitle className="text-sm font-medium">Tight Months</CardTitle>
+            <CardTitle className="text-sm font-medium">Default Monthly Income</CardTitle>
           </CardHeader>
           <CardContent>
-            <div className="text-2xl font-bold font-display text-amber-600">
-              {forecastData.filter(d => d.status === 'Tight').length}
+            <div className="text-2xl font-bold font-display text-emerald-600">
+              AED {fixedMonthlyIncome.toLocaleString()}
             </div>
-            <p className="text-xs text-muted-foreground">Expenses exceeding salary</p>
+            <p className="text-xs text-muted-foreground">Set in Budgets management</p>
           </CardContent>
         </Card>
       </div>
@@ -94,14 +90,14 @@ export default function Forecast() {
       <Card>
         <CardHeader>
           <CardTitle>Monthly Planning & Projection</CardTitle>
-          <CardDescription>Click a month to update plans</CardDescription>
+          <CardDescription>Click a month to update plan</CardDescription>
         </CardHeader>
         <CardContent>
           <Table>
             <TableHeader>
               <TableRow>
                 <TableHead>Month</TableHead>
-                <TableHead>Planned Salary</TableHead>
+                <TableHead>Planned Income</TableHead>
                 <TableHead>Total Outflow</TableHead>
                 <TableHead>Net Flow</TableHead>
                 <TableHead className="text-right">Closing Balance</TableHead>
@@ -148,6 +144,7 @@ export default function Forecast() {
                 setSelectedPlanMonth(null);
               }}
               budgetCategories={budgetCategories}
+              fixedMonthlyIncome={fixedMonthlyIncome}
             />
           )}
         </DialogContent>
@@ -156,8 +153,8 @@ export default function Forecast() {
   );
 }
 
-function PlanEditor({ plan, onSave, budgetCategories }: { plan: MonthlyPlan, onSave: (u: Partial<MonthlyPlan>) => void, budgetCategories: any[] }) {
-  const [salary, setSalary] = useState(plan.salary);
+function PlanEditor({ plan, onSave, budgetCategories, fixedMonthlyIncome }: { plan: MonthlyPlan, onSave: (u: Partial<MonthlyPlan>) => void, budgetCategories: any[], fixedMonthlyIncome: number }) {
+  const [salary, setSalary] = useState(plan.salary || fixedMonthlyIncome);
   const [overrides, setOverrides] = useState(plan.budgetOverrides);
   const [expenses, setExpenses] = useState(plan.oneTimeExpenses);
 
@@ -173,15 +170,15 @@ function PlanEditor({ plan, onSave, budgetCategories }: { plan: MonthlyPlan, onS
     <div className="space-y-6 py-4">
       <div className="grid grid-cols-2 gap-4">
         <div className="space-y-2">
-          <Label>Monthly Salary</Label>
+          <Label>Income for this month</Label>
           <Input type="number" value={salary} onChange={(e) => setSalary(Number(e.target.value))} />
         </div>
       </div>
 
       <div className="space-y-3">
-        <Label>Budget Overrides (per category)</Label>
+        <Label>Budget Overrides (Expenses)</Label>
         <div className="grid grid-cols-2 gap-4 max-h-48 overflow-y-auto pr-2">
-          {budgetCategories.map(cat => (
+          {budgetCategories.filter(c => c.type === 'expense').map(cat => (
             <div key={cat.id} className="flex items-center gap-2">
               <span className="text-xs truncate flex-1">{cat.name}</span>
               <Input 

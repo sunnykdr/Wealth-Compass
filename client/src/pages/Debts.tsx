@@ -148,13 +148,13 @@ function DebtPersonRow({ person, onAddTx, onUpdateTx, onRemoveTx, onUpdatePerson
   });
 
   const handleSaveTx = () => {
-    if (txDetails.amount) {
+    if (txDetails.amount && txDetails.accountId && txDetails.accountId !== 'none') {
       const txData = {
         amount: parseFloat(txDetails.amount),
         type: txDetails.type as any,
         note: txDetails.note,
         date: txDetails.date,
-        accountId: txDetails.accountId === "none" ? undefined : txDetails.accountId
+        accountId: txDetails.accountId
       };
 
       if (editingTx) {
@@ -219,7 +219,7 @@ function DebtPersonRow({ person, onAddTx, onUpdateTx, onRemoveTx, onUpdatePerson
                 <AlertDialogHeader>
                   <AlertDialogTitle>Delete {person.personName}?</AlertDialogTitle>
                   <AlertDialogDescription>
-                    This will permanently remove this contact and all {person.transactions.length} transactions in their ledger. This action cannot be undone.
+                    This will permanently remove this contact and all {person.transactions.length} transactions. This action cannot be undone.
                   </AlertDialogDescription>
                 </AlertDialogHeader>
                 <AlertDialogFooter>
@@ -244,7 +244,7 @@ function DebtPersonRow({ person, onAddTx, onUpdateTx, onRemoveTx, onUpdatePerson
             <DialogContent>
               <DialogHeader>
                 <DialogTitle>{editingTx ? 'Edit Transaction' : 'New Transaction'}</DialogTitle>
-                <DialogDescription>Record a new entry for {person.personName}</DialogDescription>
+                <DialogDescription>Link this to a bank account to update balances automatically.</DialogDescription>
               </DialogHeader>
               <div className="space-y-4 py-4">
                 <div className="grid grid-cols-2 gap-4">
@@ -260,31 +260,27 @@ function DebtPersonRow({ person, onAddTx, onUpdateTx, onRemoveTx, onUpdatePerson
                 <div className="space-y-2">
                   <Label>Transaction Type</Label>
                   <Select value={txDetails.type} onValueChange={(v) => setTxDetails({...txDetails, type: v as any})}>
-                    <SelectTrigger>
-                      <SelectValue />
-                    </SelectTrigger>
+                    <SelectTrigger><SelectValue /></SelectTrigger>
                     <SelectContent>
                       <SelectItem value="lent">I Lent Money (They owe more)</SelectItem>
                       <SelectItem value="borrowed">I Borrowed Money (I owe more)</SelectItem>
-                      <SelectItem value="i_paid">I Paid Them (I owe less / They owe me more)</SelectItem>
-                      <SelectItem value="they_paid">They Paid Me (They owe less / I owe them more)</SelectItem>
+                      <SelectItem value="i_paid">I Paid Them (I owe less)</SelectItem>
+                      <SelectItem value="they_paid">They Paid Me (They owe less)</SelectItem>
                     </SelectContent>
                   </Select>
                 </div>
                 <div className="space-y-2">
-                  <Label>Linked Account (Optional)</Label>
+                  <Label className="flex items-center gap-1">Source/Target Account <span className="text-destructive">*</span></Label>
                   <Select value={txDetails.accountId} onValueChange={(v) => setTxDetails({...txDetails, accountId: v})}>
                     <SelectTrigger>
-                      <SelectValue placeholder="Select account to update balance" />
+                      <SelectValue placeholder="Select mandatory account" />
                     </SelectTrigger>
                     <SelectContent>
-                      <SelectItem value="none">Don't update account</SelectItem>
-                      {(accounts || []).map((a: any) => (
-                        <SelectItem key={a.id} value={a.id}>{a.name} ({a.currency} {a.balance})</SelectItem>
+                      {accounts.map((a: any) => (
+                        <SelectItem key={a.id} value={a.id}>{a.name} ({a.balance})</SelectItem>
                       ))}
                     </SelectContent>
                   </Select>
-                  <p className="text-[10px] text-muted-foreground mt-1 italic">Selecting an account will automatically add/reduce its balance.</p>
                 </div>
                 <div className="space-y-2">
                   <Label>Note</Label>
@@ -292,7 +288,9 @@ function DebtPersonRow({ person, onAddTx, onUpdateTx, onRemoveTx, onUpdatePerson
                 </div>
               </div>
               <DialogFooter>
-                <Button onClick={handleSaveTx}>{editingTx ? 'Update Entry' : 'Add Entry'}</Button>
+                <Button onClick={handleSaveTx} disabled={!txDetails.amount || !txDetails.accountId}>
+                  {editingTx ? 'Update Entry' : 'Add Entry'}
+                </Button>
               </DialogFooter>
             </DialogContent>
           </Dialog>
@@ -319,7 +317,7 @@ function DebtPersonRow({ person, onAddTx, onUpdateTx, onRemoveTx, onUpdatePerson
                       {t.type === 'i_paid' && <span className="text-blue-600">I Paid</span>}
                       {t.type === 'they_paid' && <span className="text-amber-600">They Paid</span>}
                     </div>
-                    <div className="text-xs text-muted-foreground truncate" title={t.note}>{t.note || '-'}</div>
+                    <div className="text-[10px] text-muted-foreground truncate" title={t.note}>{t.note || '-'}</div>
                   </div>
                   <div className="col-span-3 text-right">
                     <div className={`font-bold ${['lent', 'i_paid'].includes(t.type) ? 'text-emerald-600' : 'text-destructive'}`}>
@@ -333,13 +331,10 @@ function DebtPersonRow({ person, onAddTx, onUpdateTx, onRemoveTx, onUpdatePerson
                         <Button variant="ghost" size="icon" className="h-7 w-7 text-destructive"><Trash2 className="h-3 w-3" /></Button>
                       </AlertDialogTrigger>
                       <AlertDialogContent>
-                        <AlertDialogHeader>
-                          <AlertDialogTitle>Delete Entry?</AlertDialogTitle>
-                          <AlertDialogDescription>Remove this transaction from the ledger? The balance will recalculate.</AlertDialogDescription>
-                        </AlertDialogHeader>
+                        <AlertDialogHeader><AlertDialogTitle>Delete Entry?</AlertDialogTitle></AlertDialogHeader>
                         <AlertDialogFooter>
                           <AlertDialogCancel>Cancel</AlertDialogCancel>
-                          <AlertDialogAction onClick={() => onRemoveTx(person.id, t.id)} className="bg-destructive hover:bg-destructive/90 text-destructive-foreground">Delete</AlertDialogAction>
+                          <AlertDialogAction onClick={() => onRemoveTx(person.id, t.id)} className="bg-destructive text-destructive-foreground">Delete</AlertDialogAction>
                         </AlertDialogFooter>
                       </AlertDialogContent>
                     </AlertDialog>
@@ -349,11 +344,6 @@ function DebtPersonRow({ person, onAddTx, onUpdateTx, onRemoveTx, onUpdatePerson
             )}
           </div>
         </div>
-        {person.transactions.length > 0 && (
-          <div className="flex justify-end p-2 text-xs text-muted-foreground italic">
-            Last updated by {person.transactions[0]?.updatedBy} on {format(parseISO(person.transactions[0]?.updatedAt), "dd MMM, HH:mm")}
-          </div>
-        )}
       </AccordionContent>
 
       <Dialog open={isEditPersonOpen} onOpenChange={setIsEditPersonOpen}>
