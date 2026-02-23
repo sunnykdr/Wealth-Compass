@@ -1,7 +1,7 @@
 import { useFinance, MonthlyPlan } from "@/lib/context";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
-import { TrendingUp, TrendingDown, Edit2 } from "lucide-react";
+import { TrendingUp, TrendingDown, Plus, Trash2, Edit2 } from "lucide-react";
 import { format, parseISO } from "date-fns";
 import { useState } from "react";
 import { Button } from "@/components/ui/button";
@@ -10,21 +10,15 @@ import { Label } from "@/components/ui/label";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
 
 export default function Forecast() {
-  const { totalNetWorthAED, budgetCategories, monthlyPlans, updateMonthlyPlan, fixedMonthlyIncome, transactions } = useFinance();
+  const { totalNetWorthAED, budgetCategories, monthlyPlans, updateMonthlyPlan, fixedMonthlyIncome } = useFinance();
   const [selectedPlanMonth, setSelectedPlanMonth] = useState<string | null>(null);
 
   const calculateForecast = () => {
     let currentBalance = totalNetWorthAED;
     
     return monthlyPlans.map((plan) => {
-      const monthStr = format(parseISO(plan.month), "yyyy-MM");
-      
-      // Calculate actuals for current month if applicable
-      const isCurrentMonth = format(new Date(), "yyyy-MM") === monthStr;
-      
-      // Default income: fixed salary + any income categories target
-      const incomeTarget = budgetCategories.filter(c => c.type === 'income').reduce((sum, c) => sum + c.limit, 0);
-      const planSalary = plan.salary || (fixedMonthlyIncome + incomeTarget); 
+      // Use fixedMonthlyIncome if plan salary is not overridden
+      const planSalary = plan.salary || fixedMonthlyIncome; 
       
       const baseExpenses = budgetCategories.filter(c => c.type === 'expense').reduce((sum, b) => {
         return sum + (plan.budgetOverrides[b.id] ?? b.limit);
@@ -36,7 +30,11 @@ export default function Forecast() {
       currentBalance += net;
 
       return {
-        ...plan, income: planSalary, expense: totalExpense, net, closingBalance: currentBalance,
+        ...plan,
+        income: planSalary,
+        expense: totalExpense,
+        net,
+        closingBalance: currentBalance,
         status: currentBalance < 0 ? "Negative" : net < 0 ? "Tight" : "Healthy"
       };
     });
@@ -46,27 +44,86 @@ export default function Forecast() {
 
   return (
     <div className="space-y-6 pt-16 md:pt-0 animate-in fade-in duration-500">
-      <div><h1 className="text-3xl font-display font-bold text-foreground">Financial Forecast</h1><p className="text-muted-foreground italic">Nazm Projection Engine</p></div>
+      <div className="flex justify-between items-center">
+        <div>
+          <h1 className="text-3xl font-display font-bold text-foreground">12-Month Forecast</h1>
+          <p className="text-muted-foreground">Planning based on AED {fixedMonthlyIncome.toLocaleString()} default income.</p>
+        </div>
+      </div>
+
       <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-        <Card className="bg-primary text-primary-foreground border-none"><CardHeader className="pb-1"><CardTitle className="text-xs opacity-80 uppercase">12-Month Projection</CardTitle></CardHeader><CardContent><div className="text-2xl font-bold font-display">AED {forecastData[forecastData.length - 1].closingBalance.toLocaleString()}</div></CardContent></Card>
-        <Card><CardHeader className="pb-1"><CardTitle className="text-xs text-muted-foreground uppercase">Base Monthly Income</CardTitle></CardHeader><CardContent><div className="text-2xl font-bold text-emerald-600">AED {fixedMonthlyIncome.toLocaleString()}</div></CardContent></Card>
-        <Card><CardHeader className="pb-1"><CardTitle className="text-xs text-muted-foreground uppercase">Net Trend</CardTitle></CardHeader><CardContent><div className={`text-2xl font-bold ${forecastData[0].net >= 0 ? 'text-emerald-600' : 'text-destructive'}`}>{forecastData[0].net >= 0 ? '+' : ''} {forecastData[0].net.toLocaleString()}</div></CardContent></Card>
+        <Card className="bg-primary text-primary-foreground border-none">
+          <CardHeader className="pb-2">
+            <CardTitle className="text-sm font-medium opacity-80">Final Projected Balance</CardTitle>
+          </CardHeader>
+          <CardContent>
+            <div className="text-2xl font-bold font-display">
+              AED {forecastData[forecastData.length - 1].closingBalance.toLocaleString()}
+            </div>
+            <p className="text-xs opacity-60">After 12 months</p>
+          </CardContent>
+        </Card>
+        <Card>
+           <CardHeader className="pb-2">
+            <CardTitle className="text-sm font-medium">Status</CardTitle>
+          </CardHeader>
+          <CardContent>
+            <div className={`text-2xl font-bold font-display ${forecastData.some(d => d.status === 'Negative') ? 'text-destructive' : 'text-emerald-600'}`}>
+              {forecastData.some(d => d.status === 'Negative') ? 'High Risk' : 'Healthy'}
+            </div>
+            <p className="text-xs text-muted-foreground">{forecastData.filter(d => d.status === 'Negative').length} months below zero</p>
+          </CardContent>
+        </Card>
+        <Card>
+           <CardHeader className="pb-2">
+            <CardTitle className="text-sm font-medium">Default Monthly Income</CardTitle>
+          </CardHeader>
+          <CardContent>
+            <div className="text-2xl font-bold font-display text-emerald-600">
+              AED {fixedMonthlyIncome.toLocaleString()}
+            </div>
+            <p className="text-xs text-muted-foreground">Set in Budgets management</p>
+          </CardContent>
+        </Card>
       </div>
 
       <Card>
-        <CardHeader><CardTitle>Projected Cashflow</CardTitle><CardDescription>Includes all budget expense categories & one-time plans</CardDescription></CardHeader>
+        <CardHeader>
+          <CardTitle>Monthly Planning & Projection</CardTitle>
+          <CardDescription>Click a month to update plan</CardDescription>
+        </CardHeader>
         <CardContent>
           <Table>
-            <TableHeader><TableRow><TableHead>Month</TableHead><TableHead>Expected Income</TableHead><TableHead>Planned Outflow</TableHead><TableHead>Net</TableHead><TableHead className="text-right">Balance</TableHead><TableHead className="w-10"></TableHead></TableRow></TableHeader>
+            <TableHeader>
+              <TableRow>
+                <TableHead>Month</TableHead>
+                <TableHead>Planned Income</TableHead>
+                <TableHead>Total Outflow</TableHead>
+                <TableHead>Net Flow</TableHead>
+                <TableHead className="text-right">Closing Balance</TableHead>
+                <TableHead className="w-10"></TableHead>
+              </TableRow>
+            </TableHeader>
             <TableBody>
               {forecastData.map((row) => (
-                <TableRow key={row.month} className="hover:bg-muted/50 cursor-pointer transition-colors" onClick={() => setSelectedPlanMonth(row.month)}>
+                <TableRow key={row.month} className={`${row.status === "Negative" ? "bg-red-100 dark:bg-red-900/30" : row.status === "Tight" ? "bg-amber-50 dark:bg-amber-900/10" : ""} hover:bg-muted/50 cursor-pointer transition-colors`} onClick={() => setSelectedPlanMonth(row.month)}>
                   <TableCell className="font-bold">{format(parseISO(row.month), "MMM yyyy")}</TableCell>
-                  <TableCell className="text-emerald-600">+{row.income.toLocaleString()}</TableCell>
-                  <TableCell className="text-destructive">-{row.expense.toLocaleString()}</TableCell>
-                  <TableCell><div className={`flex items-center gap-1 ${row.net >= 0 ? 'text-emerald-600' : 'text-destructive'}`}>{row.net >= 0 ? <TrendingUp className="w-3 h-3" /> : <TrendingDown className="w-3 h-3" />}{row.net.toLocaleString()}</div></TableCell>
-                  <TableCell className="text-right font-bold font-display">AED {row.closingBalance.toLocaleString()}</TableCell>
-                  <TableCell><Edit2 className="h-3.5 w-3.5 text-muted-foreground" /></TableCell>
+                  <TableCell className="text-emerald-600">+ {row.income.toLocaleString()}</TableCell>
+                  <TableCell className="text-destructive">- {row.expense.toLocaleString()}</TableCell>
+                  <TableCell>
+                    <div className={`flex items-center gap-1 ${row.net >= 0 ? 'text-emerald-600' : 'text-destructive'}`}>
+                       {row.net >= 0 ? <TrendingUp className="w-3 h-3" /> : <TrendingDown className="w-3 h-3" />}
+                       {row.net.toLocaleString()}
+                    </div>
+                  </TableCell>
+                  <TableCell className="text-right font-bold font-display">
+                    AED {row.closingBalance.toLocaleString()}
+                  </TableCell>
+                  <TableCell>
+                    <Button variant="ghost" size="icon" className="h-8 w-8">
+                      <Edit2 className="h-3 w-3" />
+                    </Button>
+                  </TableCell>
                 </TableRow>
               ))}
             </TableBody>
@@ -75,16 +132,87 @@ export default function Forecast() {
       </Card>
 
       <Dialog open={!!selectedPlanMonth} onOpenChange={(open) => !open && setSelectedPlanMonth(null)}>
-        <DialogContent className="max-w-xl">
-          <DialogHeader><DialogTitle>Adjust Plan: {selectedPlanMonth ? format(parseISO(selectedPlanMonth), "MMMM yyyy") : ""}</DialogTitle></DialogHeader>
+        <DialogContent className="max-w-2xl">
+          <DialogHeader>
+            <DialogTitle>Planning for {selectedPlanMonth ? format(parseISO(selectedPlanMonth), "MMMM yyyy") : ""}</DialogTitle>
+          </DialogHeader>
           {selectedPlanMonth && (
-            <div className="space-y-4 py-2">
-              <div className="space-y-2"><Label>Override Monthly Income</Label><Input type="number" defaultValue={monthlyPlans.find(p => p.month === selectedPlanMonth)?.salary || fixedMonthlyIncome} onBlur={(e) => updateMonthlyPlan(selectedPlanMonth, { salary: Number(e.target.value) })} /></div>
-              <DialogFooter><Button onClick={() => setSelectedPlanMonth(null)}>Done</Button></DialogFooter>
-            </div>
+            <PlanEditor 
+              plan={monthlyPlans.find(p => p.month === selectedPlanMonth)!} 
+              onSave={(updates) => {
+                updateMonthlyPlan(selectedPlanMonth, updates);
+                setSelectedPlanMonth(null);
+              }}
+              budgetCategories={budgetCategories}
+              fixedMonthlyIncome={fixedMonthlyIncome}
+            />
           )}
         </DialogContent>
       </Dialog>
+    </div>
+  );
+}
+
+function PlanEditor({ plan, onSave, budgetCategories, fixedMonthlyIncome }: { plan: MonthlyPlan, onSave: (u: Partial<MonthlyPlan>) => void, budgetCategories: any[], fixedMonthlyIncome: number }) {
+  const [salary, setSalary] = useState(plan.salary || fixedMonthlyIncome);
+  const [overrides, setOverrides] = useState(plan.budgetOverrides);
+  const [expenses, setExpenses] = useState(plan.oneTimeExpenses);
+
+  const addOneTimeExpense = () => {
+    setExpenses([...expenses, { id: Math.random().toString(36).substr(2, 9), name: "", amount: 0 }]);
+  };
+
+  const removeOneTimeExpense = (id: string) => {
+    setExpenses(expenses.filter(e => e.id !== id));
+  };
+
+  return (
+    <div className="space-y-6 py-4">
+      <div className="grid grid-cols-2 gap-4">
+        <div className="space-y-2">
+          <Label>Income for this month</Label>
+          <Input type="number" value={salary} onChange={(e) => setSalary(Number(e.target.value))} />
+        </div>
+      </div>
+
+      <div className="space-y-3">
+        <Label>Budget Overrides (Expenses)</Label>
+        <div className="grid grid-cols-2 gap-4 max-h-48 overflow-y-auto pr-2">
+          {budgetCategories.filter(c => c.type === 'expense').map(cat => (
+            <div key={cat.id} className="flex items-center gap-2">
+              <span className="text-xs truncate flex-1">{cat.name}</span>
+              <Input 
+                className="h-8 w-24 text-xs" 
+                placeholder={cat.limit.toString()} 
+                value={overrides[cat.id] ?? ""} 
+                onChange={(e) => setOverrides({...overrides, [cat.id]: e.target.value ? Number(e.target.value) : undefined as any})} 
+              />
+            </div>
+          ))}
+        </div>
+      </div>
+
+      <div className="space-y-3">
+        <div className="flex justify-between items-center">
+          <Label>One-Time Expenses</Label>
+          <Button variant="outline" size="sm" onClick={addOneTimeExpense}>
+            <Plus className="h-3 w-3 mr-1" /> Add
+          </Button>
+        </div>
+        <div className="space-y-2">
+          {expenses.map(exp => (
+            <div key={exp.id} className="flex gap-2">
+              <Input placeholder="Expense name" value={exp.name} onChange={(e) => setExpenses(expenses.map(x => x.id === exp.id ? {...x, name: e.target.value} : x))} />
+              <Input type="number" className="w-28" placeholder="Amount" value={exp.amount} onChange={(e) => setExpenses(expenses.map(x => x.id === exp.id ? {...x, amount: Number(e.target.value)} : x))} />
+              <Button variant="ghost" size="icon" onClick={() => removeOneTimeExpense(exp.id)}><Trash2 className="h-4 w-4" /></Button>
+            </div>
+          ))}
+        </div>
+      </div>
+
+      <DialogFooter>
+        <Button onClick={() => onSave({ salary, budgetOverrides: overrides, oneTimeExpenses: expenses })}>Update Monthly Plan</Button>
+      </DialogFooter>
     </div>
   );
 }

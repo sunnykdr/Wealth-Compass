@@ -64,8 +64,8 @@ export default function Navbar() {
           </DropdownMenuTrigger>
           <DropdownMenuContent className="w-56" align="end">
             <DropdownMenuLabel>Switch Profile</DropdownMenuLabel>
-            <DropdownMenuItem onClick={() => setCurrentUser("Husband")}>Husband {currentUser === "Husband" && "✓"}</DropdownMenuItem>
-            <DropdownMenuItem onClick={() => setCurrentUser("Wife")}>Wife {currentUser === "Wife" && "✓"}</DropdownMenuItem>
+            <DropdownMenuItem onClick={() => setCurrentUser("Ashique")}>Ashique {currentUser === "Ashique" && "✓"}</DropdownMenuItem>
+            <DropdownMenuItem onClick={() => setCurrentUser("Ridha")}>Ridha {currentUser === "Ridha" && "✓"}</DropdownMenuItem>
             <DropdownMenuSeparator />
             <DropdownMenuItem className="text-destructive" onClick={logout}>
               <LogOut className="mr-2 h-4 w-4" /> Sign Out

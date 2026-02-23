@@ -64,7 +64,7 @@ export type AppContextType = {
   budgetCategories: BudgetCategory[];
   monthlyPlans: MonthlyPlan[];
   fixedMonthlyIncome: number;
-  currentUser: "Husband" | "Wife";
+  currentUser: "Ashique" | "Ridha";
   isLoggedIn: boolean;
   
   addAccount: (account: Account) => void;
@@ -88,7 +88,7 @@ export type AppContextType = {
   setFixedMonthlyIncome: (amount: number) => void;
   setExchangeRate: (currency: string, rate: number) => void;
   updateMonthlyPlan: (month: string, updates: Partial<MonthlyPlan>) => void;
-  setCurrentUser: (user: "Husband" | "Wife") => void;
+  setCurrentUser: (user: "Ashique" | "Ridha") => void;
   login: (email: string, pass: string) => void;
   logout: () => void;
   exportToExcel: () => void;
@@ -105,7 +105,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const [debts, setDebts] = useState<Debt[]>([]);
   const [budgetCategories, setBudgetCategories] = useState<BudgetCategory[]>([]);
   const [fixedMonthlyIncome, setFixedMonthlyIncome] = useState<number>(0);
-  const [currentUser, setCurrentUser] = useState<"Husband" | "Wife">("Husband");
+  const [currentUser, setCurrentUser] = useState<"Ashique" | "Ridha">("Ashique");
   const [isLoggedIn, setIsLoggedIn] = useState(false);
   
   const [monthlyPlans, setMonthlyPlans] = useState<MonthlyPlan[]>(() => {
