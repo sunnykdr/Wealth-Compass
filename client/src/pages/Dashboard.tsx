@@ -31,9 +31,10 @@ export default function Dashboard() {
     return bal > 0 ? sum + bal : sum;
   }, 0);
 
-  const totalBudgetLimit = budgetCategories.reduce((sum, b) => sum + b.limit, 0);
-  const totalSpent = budgetCategories.reduce((sum, b) => sum + b.spent, 0);
-  const budgetProgress = (totalSpent / totalBudgetLimit) * 100;
+  const expenseCategories = budgetCategories.filter(b => b.type === "expense");
+  const totalBudgetLimit = expenseCategories.reduce((sum, b) => sum + b.limit, 0);
+  const totalSpent = expenseCategories.reduce((sum, b) => sum + b.spent, 0);
+  const budgetProgress = totalBudgetLimit > 0 ? (totalSpent / totalBudgetLimit) * 100 : 0;
 
   const topAccounts = [...accounts].sort((a, b) => getAccountBalanceInAED(b) - getAccountBalanceInAED(a)).slice(0, 3);
 
@@ -52,7 +53,7 @@ export default function Dashboard() {
           </Link>
           <Link href="/budgets">
             <Button variant="outline">
-              <PieChart className="mr-2 h-4 w-4" /> Add Expense
+              <PieChart className="mr-2 h-4 w-4" /> Add Expense/Income
             </Button>
           </Link>
         </div>
@@ -158,10 +159,11 @@ export default function Dashboard() {
         <Card className="h-full">
           <CardHeader>
             <CardTitle>Budget Health</CardTitle>
-            <CardDescription>Categories nearing limits</CardDescription>
+            <CardDescription>Expense categories nearing limits</CardDescription>
           </CardHeader>
           <CardContent className="space-y-5">
-            {budgetCategories
+            {expenseCategories
+              .filter(b => b.limit > 0)
               .sort((a, b) => (b.spent / b.limit) - (a.spent / a.limit))
               .slice(0, 4)
               .map(budget => {
@@ -178,7 +180,6 @@ export default function Dashboard() {
                     <Progress 
                       value={percent} 
                       className={`h-2 ${isOver ? "bg-red-100 dark:bg-red-900/20" : ""}`} 
-                      // Customizing progress indicator color via css class if needed, or inline style
                     />
                     <div className="flex justify-between text-xs text-muted-foreground">
                       <span>{budget.spent} / {budget.limit} AED</span>
@@ -187,6 +188,9 @@ export default function Dashboard() {
                   </div>
                 )
               })}
+              {expenseCategories.length === 0 && (
+                <div className="text-center py-8 text-muted-foreground text-sm italic">No expense budgets set.</div>
+              )}
               <Link href="/budgets">
                 <Button variant="ghost" className="w-full text-xs text-muted-foreground mt-2">View full budget</Button>
               </Link>

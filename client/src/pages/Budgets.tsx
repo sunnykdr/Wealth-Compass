@@ -133,7 +133,7 @@ export default function Budgets() {
           </Dialog>
 
           <Dialog open={isExpenseOpen} onOpenChange={(o) => { if(!o) setEditingTx(null); setIsExpenseOpen(o); }}>
-            <DialogTrigger asChild><Button><Plus className="mr-2 h-4 w-4" /> Add Tx</Button></DialogTrigger>
+            <DialogTrigger asChild><Button><Plus className="mr-2 h-4 w-4" /> Add Expense/Income</Button></DialogTrigger>
             <DialogContent>
               <DialogHeader><DialogTitle>{editingTx ? 'Edit' : 'Add'} Transaction</DialogTitle></DialogHeader>
               <div className="space-y-3 py-2">
